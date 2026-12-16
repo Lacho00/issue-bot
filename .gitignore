@@ -13,3 +13,14 @@ deploy-notice.txt
 node_modules.old/
 bot.ready
 bot.polling
+
+# docs/: solo se versionan los .md técnicos. Todo lo demás y las carpetas
+# de material del cliente quedan en local
+/docs/**
+!/docs/**/
+!/docs/**/*.md
+/docs/cliente/
+/docs/propuestas/
+/docs/reuniones/
+/docs/assets/
+/docs/entregas/

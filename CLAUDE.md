@@ -14,3 +14,5 @@ No hay despliegue automático: lo lanza la sesión de Claude.
   en un worktree (`git worktree add ../issue-bot-<tema> -b <rama> main`).
 - No arranques `node src/bot.js` a mano con el servicio activo: dos procesos con el mismo token
   se pisan.
+
+Índice de la documentación: `docs/README.md`.
