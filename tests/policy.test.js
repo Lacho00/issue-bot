@@ -464,3 +464,77 @@ test('hook: lecturas de menús, términos y tipos de contenido siguen el flujo n
     assert.equal(decisionOf(bash(command, ctx)), 'ask', command);
   }
 });
+
+test('hook: las consultas de envsync no preguntan; lo que sincroniza o cambia entornos sí', () => {
+  const ctx = { ...plan, sandbox: true };
+  for (const command of ['wp envsync status staging --json', 'wp envsync diff staging --tables=postmeta', 'wp envsync diff staging --table=postmeta --id=3', 'wp envsync env excludes staging']) {
+    assert.equal(bash(command, ctx), null, command);
+  }
+  for (const command of ['wp envsync push staging --yes', 'wp envsync pull staging', 'wp envsync rollback staging', 'wp envsync env add staging --token=x', 'wp envsync env remove staging', 'wp envsync diff staging && wp envsync push staging', 'wp envsync diff staging --ssh=prod']) {
+    assert.equal(decisionOf(bash(command, ctx)), 'ask', command);
+  }
+});
+
+test('hook: un SELECT suelto en wp db query se aprueba', () => {
+  const ctx = { ...plan, sandbox: true };
+  for (const command of [
+    'wp db query "SELECT meta_id, LEFT(meta_value,60) AS v FROM wp_postmeta WHERE meta_id IN (1,2) OR meta_key LIKE \'a%\'"',
+    "wp db query 'select ID from wp_posts limit 3'",
+    'wp db query "SELECT 1" --skip-column-names',
+    'wp db query "SELECT 1" | head -5',
+  ]) assert.equal(decisionOf(bash(command, ctx)), 'allow', command);
+});
+
+test('hook: wp db query que no es un único SELECT de lectura se pregunta', () => {
+  const ctx = { ...plan, sandbox: true };
+  for (const command of [
+    'wp db query "DELETE FROM wp_posts"',
+    'wp db query "SELECT 1; DELETE FROM wp_posts"',
+    'wp db query "SELECT 1 INTO OUTFILE \'/tmp/x\'"',
+    'wp db query "SELECT LOAD_FILE(\'/etc/passwd\')"',
+    'wp db query "SELECT SLEEP(100)"',
+    "wp db query 'SELECT 1 \\! id'",
+    "wp db query 'SELECT 1\nsystem id'",
+    'wp db query "SELECT /*!50000 1 */"',
+    'wp db query "SELECT 1 FOR UPDATE"',
+    'wp db query "SELECT 1" --init-command="DELETE FROM x"',
+    'wp db query "SELECT 1" "DROP TABLE x"',
+    'wp db query "WITH x AS (SELECT 1) DELETE FROM y"',
+    'wp db query "SELECT 1" --ssh=prod',
+    'wp db query',
+  ]) assert.equal(decisionOf(bash(command, ctx)), 'ask', command);
+});
+
+test('grantKeys: wp eval-file solo se recuerda con el comando completo', async () => {
+  const { grantKeys } = await import('../src/policy.js');
+  const command = 'wp eval-file tests/run.php --exec="ini_set(\'memory_limit\',\'2G\');"';
+  assert.deepEqual(grantKeys('Bash', { command }), [`Bash:${command}`]);
+  assert.notDeepEqual(grantKeys('Bash', { command: 'wp eval-file tests/run.php' }), grantKeys('Bash', { command }));
+  for (const no of ['wp eval-file', 'wp eval-file tests/run.php --ssh=prod', 'wp eval-file tests/run.php --require=/tmp/x.php', 'wp eval-file tests/run.php | head', `wp eval-file tests/run.php ${'x'.repeat(400)}`]) {
+    assert.equal(grantKeys('Bash', { command: no }), null, no);
+  }
+});
+
+test('grantKeys: envsync y los envoltorios de wp no se recuerdan', async () => {
+  const { grantKeys } = await import('../src/policy.js');
+  for (const command of ['wp envsync push staging', 'wp envsync pull staging', 'wp envsync rollback staging', 'wp envsync env add x', 'systemd-run --user --scope wp eval-file x.php', 'timeout 60 wp envsync push staging', 'nice chromium --headless https://x/', 'wp @prod envsync push', 'wp @prod eval-file x.php']) {
+    assert.equal(grantKeys('Bash', { command }), null, command);
+  }
+});
+
+test('hook: las comillas no esconden --exec, --require, --ssh ni --http', () => {
+  const ctx = { ...plan, sandbox: true };
+  for (const command of ['wp envsync status "--require=/tmp/e.php"', "wp option get '--require=/tmp/e.php' home", 'wp envsync status --ex"ec"=x', 'wp post list "--ssh"=prod']) {
+    assert.equal(decisionOf(bash(command, ctx)), 'ask', command);
+  }
+});
+
+test('grantKeys: con comillas en el comando o subcomando no hay botón', async () => {
+  const { grantKeys } = await import('../src/policy.js');
+  for (const command of ['wp env"sync" push prod', 'wp "env"sync push prod', 'wp "envsync" push prod', 'wp d"b" query x', 'wp "ev"al-file x.php', '"w"p envsync push', 'g"it" stash', 'git "sta"sh', 'wp eval-file t.php "--ssh=x"', 'wp option get "--require=/tmp/e.php"']) {
+    assert.equal(grantKeys('Bash', { command }), null, command);
+  }
+  assert.deepEqual(grantKeys('Bash', { command: 'magick "a b.png" c.jpg' }), ['Bash:magick']);
+  assert.deepEqual(grantKeys('Bash', { command: 'wp post list --s="a b"' }), ['Bash:wp post list']);
+  assert.deepEqual(grantKeys('Bash', { command: 'wp eval-file "a b.php"' }), ['Bash:wp eval-file "a b.php"']);
+});
