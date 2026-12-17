@@ -372,7 +372,8 @@ Bot:
 - **Permitir** deja pasar esta petición.
 - **Denegar** la rechaza. Claude sigue sin ella.
 - **Permitir … en este trabajo** recuerda la orden hasta que se cierra el trabajo. Solo se ofrece
-  para órdenes sueltas, nunca para `chromium`, `wp eval`, `wp shell`, `wp db` ni `--exec`.
+  para órdenes sueltas, nunca para `chromium`, `wp eval`, `wp shell`, `wp db`,
+  `wp envsync` ni `--exec`. Con `wp eval-file` recuerda solo ese comando completo.
 
 El bot edita el mensaje para mostrar lo que elegiste. Algunas acciones se deniegan siempre (por
 ejemplo `git commit`) y para ellas no hay botón.

@@ -161,7 +161,10 @@ Si los settings del sitio, del usuario o gestionados tienen `disableAllHooks` o 
 lista se pide con los botones Permitir y Denegar. Debajo va un tercer botón, «Permitir … en este
 trabajo», solo para órdenes sueltas. Recuerda el comando base (con su subcomando en `git` y `npm`,
 y con dos en `wp`: `wp post list`), o la carpeta de la edición, hasta que se cierra el trabajo.
-No aparece para `chromium` ni para `wp eval`, `shell`, `db` o con `--exec`. Las prohibiciones siguen mandando. El
+No aparece para `chromium` ni para `wp eval`, `shell`, `db`, `envsync` o con `--exec`. `wp eval-file`
+sí lo tiene, pero solo recuerda ese comando completo; si el fichero cambia después, sigue permitido.
+Un único `SELECT` en `wp db query` y las consultas de `wp envsync` (`status`, `diff`,
+`env excludes`) no preguntan. Las prohibiciones siguen mandando. El
 recuerdo vive en memoria, así que un despliegue o un reinicio lo borra.
 
 ## Grupo

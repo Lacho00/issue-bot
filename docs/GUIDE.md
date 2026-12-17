@@ -368,7 +368,8 @@ Bot:
 - **Allow** lets this one request through.
 - **Deny** refuses it. Claude carries on without it.
 - **Allow ... for this job** remembers the command until the job closes. It is offered only for
-  single commands, never for `chromium`, `wp eval`, `wp shell`, `wp db` or `--exec`.
+  single commands, never for `chromium`, `wp eval`, `wp shell`, `wp db`, `wp envsync` or
+  `--exec`. With `wp eval-file` it remembers only that full command.
 
 The bot edits the message to show what you chose. Some actions are always denied (for example
 `git commit`), and you get no button for them.

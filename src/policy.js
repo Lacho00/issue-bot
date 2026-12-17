@@ -43,6 +43,10 @@ export function BASH_ALLOW(phase) {
     'Bash(wp post term list:*)',
     'Bash(wp media image-size:*)',
     'Bash(wp rewrite list:*)',
+    // envsync: solo consultas. push, pull, rollback y env add/remove se preguntan siempre.
+    'Bash(wp envsync status:*)',
+    'Bash(wp envsync diff:*)',
+    'Bash(wp envsync env excludes:*)',
     'Bash(wp theme list:*)',
     'Bash(wp plugin list:*)',
     ...BROWSERS.map((b) => `Bash(${b} --headless:*)`),
@@ -184,6 +188,7 @@ export function decidePermission(toolName, input = {}, { botDir } = {}) {
 // Devuelve { decision: 'deny' | 'ask', reason } o null (sigue el flujo normal de permisos).
 
 const WP_RISKY = /\s--(?:exec|require|ssh|http)\b/i;
+const WP_REMOTE = /\s--(?:require|ssh|http)\b/i;
 const CHROMIUM_FLAGS = new Set([
   '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
   '--screenshot', '--print-to-pdf', '--dump-dom', '--window-size', '--virtual-time-budget', '--timeout',
@@ -282,6 +287,17 @@ function stdinFilterOk(segment) {
   return false;
 }
 
+// wp db query con un único SELECT entre comillas. El cliente mysql interpreta «\», «;» y las líneas
+// nuevas como órdenes propias (\! abre una shell) e INTO escribe ficheros: con cualquiera se pregunta.
+const DB_QUERY = /^wp\s+db\s+query\s+(?:"([^"]*)"|'([^']*)')(?:\s+--skip-column-names)?$/;
+const SQL_UNSAFE = /[;\\\r\n#]|--|\/\*|\b(?:into|load_file|sleep|benchmark|get_lock|for\s+update|for\s+share|lock\s+in)\b/i;
+
+function dbSelectOk(segment) {
+  const m = DB_QUERY.exec(segment);
+  const sql = m?.[1] ?? m?.[2] ?? '';
+  return /^\s*select\s/i.test(sql) && !SQL_UNSAFE.test(sql);
+}
+
 const UNSANDBOXED_RE = new RegExp(String.raw`(?:^|[\s;&|(\`])(?:${UNSANDBOXED.join('|')})(?=\s|$)`, 'm');
 
 function bashDecision(command, ctx) {
@@ -293,13 +309,13 @@ function bashDecision(command, ctx) {
   if (ctx.sandbox && !UNSANDBOXED_RE.test(cmd)) return null;
   const segments = splitCommand(cmd);
   if (!segments?.length) return ask('el comando sustituye, expande variables, abre subshell o redirige');
-  if (segments.length > 1 && !inBotList(segments[0], ctx.phase)) return ask('compuesto que no empieza por una orden de la lista del bot');
+  if (segments.length > 1 && !inBotList(segments[0], ctx.phase) && !dbSelectOk(segments[0])) return ask('compuesto que no empieza por una orden de la lista del bot');
   let viaReadOnly = false;
   for (const seg of segments) {
     if (inBotList(seg, ctx.phase)) {
       if (/^wp\s/.test(seg) && WP_RISKY.test(seg)) return ask('wp con --exec, --require, --ssh o --http');
       if (BROWSER_SEGMENT.test(seg) && !chromiumOk(seg, ctx)) return ask('chromium con banderas o destinos fuera de lo permitido');
-    } else if (stdinFilterOk(seg)) {
+    } else if (stdinFilterOk(seg) || dbSelectOk(seg)) {
       viaReadOnly = true;
     } else {
       return ask(`«${tokenize(seg)[0]}» no está en la lista del bot`);
@@ -375,8 +391,11 @@ export function siteWeakensSandbox(sitePath, homeDir = os.homedir(), managedPath
 
 // Clave del botón «Permitir en este trabajo». Bash: el comando base, con su subcomando en git y npm y
 // con los dos siguientes en wp (wp post list). Ediciones: la carpeta. null, sin botón, para órdenes
-// compuestas o ilegibles, para chromium y para wp que ejecuta PHP o SQL: esas se aprueban una a una.
-const WP_NO_GRANT = new Set(['eval', 'eval-file', 'shell', 'db', 'package', 'cli', 'config']);
+// compuestas o ilegibles, para chromium, para wp que ejecuta PHP o SQL o sincroniza entornos, y para
+// envoltorios (timeout wp …): esas se aprueban una a una. Excepción: wp eval-file, que se recuerda
+// con el comando completo, para repetir los tests de un sitio. El dueño tiene que verlo entero.
+const WP_NO_GRANT = new Set(['eval', 'eval-file', 'shell', 'db', 'package', 'cli', 'config', 'envsync']);
+const EXACT_GRANT_MAX = 300;
 
 export function grantKeys(toolName, input = {}) {
   if (toolName === 'Bash') {
@@ -386,8 +405,10 @@ export function grantKeys(toolName, input = {}) {
     const base = words[0];
     if (!base || base.includes('=') || base.includes('/') || BROWSERS.includes(base)) return null;
     const sub = words.slice(1).filter((w) => !w.startsWith('-'));
+    if (base !== 'wp' && UNSANDBOXED_RE.test(segments[0])) return null;
     if (base === 'wp') {
-      if (WP_RISKY.test(segments[0]) || !sub[0] || WP_NO_GRANT.has(sub[0])) return null;
+      if (sub[0] === 'eval-file' && sub[1] && !WP_REMOTE.test(segments[0]) && segments[0].length <= EXACT_GRANT_MAX) return [`Bash:${segments[0]}`];
+      if (WP_RISKY.test(segments[0]) || !sub[0] || sub[0].startsWith('@') || WP_NO_GRANT.has(sub[0])) return null;
       return [`Bash:wp ${sub.slice(0, 2).join(' ')}`];
     }
     if (['git', 'npm'].includes(base)) return sub[0] ? [`Bash:${base} ${sub[0]}`] : null;
