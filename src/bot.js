@@ -17,7 +17,7 @@ import { systemPrompt, userMessage } from './prompts.js';
 import { buildArgs, startTurn, statusFromEvent } from './runner.js';
 import { startBridge } from './permission-bridge.js';
 import { inlineImages, unembeddedRefs, summaryFromMarkdown, renderReport, renderQaReport, parseQaReport, qaSummary } from './report.js';
-import { createBatchTimer, isBatchClose } from './batch.js';
+import { batchListText, createBatchTimer, isBatchClose } from './batch.js';
 import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
@@ -77,6 +77,10 @@ const permissions = new Map();
 const grants = new Set();
 // Lote de mensajes: se cierra solo tras cfg.batchIdleMs sin mensajes nuevos (equivale a /plan).
 const batch = createBatchTimer(cfg.batchIdleMs, () => closeBatch());
+// Acuse de recibo: uno solo por ráfaga, cuando pasan ACK_MS sin mensajes nuevos.
+const ACK_MS = 3000;
+const ack = createBatchTimer(ACK_MS, () => sendAck());
+let receiving = 0; // mensajes a medio guardar (capturas descargándose): el acuse espera al último
 const idleText = () => (cfg.batchIdleMs >= 60_000 ? `${Math.round(cfg.batchIdleMs / 60_000)} min` : `${Math.round(cfg.batchIdleMs / 1000)} s`);
 const notFoundText = (name, site) => `${t('notFound', { root: cfg.sitesRoot, name })}${site.suggestions.length ? t('notFoundMaybe', { list: site.suggestions.join(', ') }) : ''}`;
 // Se reconstruye en cada detección: son unos pocos ficheros y así nunca queda viejo.
@@ -169,6 +173,8 @@ bot.command(COMMANDS.status, (ctx) => {
   if (!j) return ctx.reply(`${t('noJob')}${next}`);
   return ctx.reply(t('statusJob', { site: j.site, phase: phaseLabel(j.phase), working: busy ? t('working') : '', round: j.round ?? 1, pending: j.pending.length, next, tokens: j.contextTokens, dir: j.jobDir }));
 });
+
+bot.command(COMMANDS.list, () => say(batchListText(store.job, store.nextBatch, t, { busy })));
 
 bot.command(COMMANDS.cancel, (ctx) => {
   if (!killCurrent) return ctx.reply(t('noTurn'));
@@ -266,6 +272,8 @@ async function openJob(name, reason = '', before = '') {
     const kb = new InlineKeyboard().text(t('btnGo'), `dirty:go:${sid}`).text(t('btnCancel'), `dirty:cancel:${sid}`);
     return say(t('dirtyRepo', { opened, dirty: dirty.slice(0, 3000) }), { reply_markup: kb });
   }
+  // Este aviso ya lleva la cuenta: sobra el acuse que estuviera en espera.
+  ack.cancel();
   const count = store.job.pending.length;
   const next = count
     ? t('batchProgress', { count, idle: idleText() })
@@ -280,6 +288,18 @@ function closeJob() {
   store.close();
 }
 
+// Solo con el lote abierto y su temporizador en marcha: si no, el bot ya ha dicho otra cosa.
+async function sendAck() {
+  if (receiving || !batch.pending || conflict) return;
+  const count = (store.job ? store.job.pending : store.nextBatch).length;
+  if (!count) return;
+  try {
+    await say(t('batchReceived', { count, idle: idleText() }));
+  } catch (e) {
+    console.error('Error mandando el acuse de recibo:', redact(e?.stack ?? e));
+  }
+}
+
 async function receive(ctx, items, { forwarded, hosts = [] }) {
   const tagged = items.map((it) => ({ ...it, forwarded, hosts }));
   const job = store.job;
@@ -288,6 +308,7 @@ async function receive(ctx, items, { forwarded, hosts = [] }) {
     for (const it of tagged) store.addToNextBatch(it);
     batch.touch();
     if (hosts.length) return detectAndOpen(batchHosts());
+    ack.touch();
     return;
   }
   if (forwarded && job.phase === 'reported' && !busy) {
@@ -314,10 +335,18 @@ async function receive(ctx, items, { forwarded, hosts = [] }) {
       return say(t('forwardConflict', { other: m.site, host: m.host, site: job.site }), { reply_markup: kb });
     }
   }
-  await addToJob(tagged);
+  receiving++;
+  try {
+    await addToJob(tagged);
+  } finally {
+    receiving--;
+  }
   if (!store.job || !store.job.pending.length) return;
   if (store.job.phase === 'collecting') {
-    if (!store.job.awaitingDirty) batch.touch();
+    if (!store.job.awaitingDirty) {
+      batch.touch();
+      ack.touch();
+    }
     return;
   }
   if (busy) return ctx.reply(t('noted'));

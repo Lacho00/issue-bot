@@ -30,8 +30,8 @@ screenshot next to Claude's.
 5. **Follow up.** Anything you type afterwards is a correction and starts a new round of the same
    job. A new forward is a new QA batch.
 
-Commands: `/new <site>`, `/plan`, `/status`, `/cancel`, `/close`. The Spanish names `/nuevo`,
-`/estado`, `/cancelar` and `/cerrar` work too. Typing `that's all` (or `eso es todo`) closes the
+Commands: `/new <site>`, `/plan`, `/batch`, `/status`, `/cancel`, `/close`. `/batch` lists the items
+collected so far. The Spanish names `/nuevo`, `/lote`, `/estado`, `/cancelar` and `/cerrar` work too. Typing `that's all` (or `eso es todo`) closes the
 batch. `BOT_LANG` sets the language of the bot, of Claude's replies and of the report (`es` by
 default, `en` for English). The button names in this README are the English ones; in Spanish mode
 they read **Aprobar plan**, **Permitir** and **Denegar**.

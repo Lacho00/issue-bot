@@ -31,20 +31,21 @@ test('t sustituye marcadores y lanza con una clave desconocida', () => {
 
 test('el español conserva los textos de siempre', () => {
   const t = createT('es');
-  assert.equal(t('start'), 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /estado, /cancelar, /cerrar');
+  assert.equal(t('start'), 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /lote, /estado, /cancelar, /cerrar');
   assert.equal(t('planApproved'), 'Plan aprobado. Implementa lo aprobado y escribe el informe.');
 });
 
 test('la ayuda en inglés lista los comandos en inglés', () => {
   const start = createT('en')('start');
-  for (const c of ['/new', '/plan', '/status', '/cancel', '/close']) assert.ok(start.includes(c), c);
-  assert.doesNotMatch(start, /\/nuevo|\/estado|\/cancelar|\/cerrar/);
+  for (const c of ['/new', '/plan', '/batch', '/status', '/cancel', '/close']) assert.ok(start.includes(c), c);
+  assert.doesNotMatch(start, /\/nuevo|\/lote|\/estado|\/cancelar|\/cerrar/);
 });
 
 test('alias de comandos en español e inglés', () => {
   assert.deepEqual(COMMANDS, {
     new: ['nuevo', 'new'],
     status: ['estado', 'status'],
+    list: ['lote', 'batch'],
     cancel: ['cancelar', 'cancel'],
     close: ['cerrar', 'close'],
   });

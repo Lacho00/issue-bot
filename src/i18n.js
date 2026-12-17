@@ -6,13 +6,14 @@ export const LANGS = ['es', 'en'];
 export const COMMANDS = {
   new: ['nuevo', 'new'],
   status: ['estado', 'status'],
+  list: ['lote', 'batch'],
   cancel: ['cancelar', 'cancel'],
   close: ['cerrar', 'close'],
 };
 
 const es = {
   // Comandos y ayuda
-  start: 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /estado, /cancelar, /cerrar',
+  start: 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /lote, /estado, /cancelar, /cerrar',
   unknownCommand: 'Comando desconocido. Usa /start para ver la lista.',
   registered: 'Registrado: dueño {owner}, chat {chat}. Solo atiendo al dueño en este chat.',
   askSite: '¿De qué sitio es? Usa /nuevo <sitio>.',
@@ -48,6 +49,14 @@ const es = {
   btnGo: 'Seguir',
   btnCancel: 'Cancelar',
   batchProgress: 'Llevo {count} elementos. Sigue reenviando; cierro el lote con /plan o tras {idle} sin mensajes.',
+  batchReceived: 'Recibido. Elementos en el lote: {count}. Míralos con /lote. Lo cierro con /plan o tras {idle} sin mensajes.',
+  batchListJob: 'Lote en {site}: {n}',
+  batchListNext: 'Lote siguiente: {n}',
+  batchListNoSite: 'Lote sin sitio: {n}',
+  batchListEmpty: 'No hay elementos en el lote.',
+  batchListBusy: 'Claude ya está trabajando con el lote. No hay elementos nuevos.',
+  itemImage: '[captura]',
+  itemImageNamed: '[captura {name}]',
   sendIssues: 'Mándame los issues y termina con /plan.',
   openedFull: '{opened}\nCarpeta: {dir}\n{next}',
   savedForNext: 'Guardado para el siguiente lote.',
@@ -163,7 +172,7 @@ const es = {
 };
 
 const en = {
-  start: "Forward me the QA messages: I detect the site from their URLs. Commands: /new <site>, /plan, /status, /cancel, /close",
+  start: "Forward me the QA messages: I detect the site from their URLs. Commands: /new <site>, /plan, /batch, /status, /cancel, /close",
   unknownCommand: 'Unknown command. Use /start to see the list.',
   registered: 'Registered: owner {owner}, chat {chat}. I only answer the owner in this chat.',
   askSite: 'Which site is it? Use /new <site>.',
@@ -196,6 +205,14 @@ const en = {
   btnGo: 'Continue',
   btnCancel: 'Cancel',
   batchProgress: "I have {count} items. Keep forwarding; I close the batch with /plan or after {idle} without messages.",
+  batchReceived: 'Received. Items in the batch: {count}. See them with /batch. I close it with /plan or after {idle} without messages.',
+  batchListJob: 'Batch on {site}: {n}',
+  batchListNext: 'Next batch: {n}',
+  batchListNoSite: 'Batch without a site: {n}',
+  batchListEmpty: 'The batch is empty.',
+  batchListBusy: 'Claude is already working on the batch. There are no new items.',
+  itemImage: '[screenshot]',
+  itemImageNamed: '[screenshot {name}]',
   sendIssues: 'Send me the issues and finish with /plan.',
   openedFull: '{opened}\nFolder: {dir}\n{next}',
   savedForNext: 'Saved for the next batch.',
