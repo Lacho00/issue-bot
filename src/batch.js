@@ -9,12 +9,13 @@ function itemLine(it, t) {
 }
 
 // Contenido del lote para /lote: lo pendiente del trabajo abierto y lo guardado aparte.
-export function batchListText(job, nextBatch, t) {
+export function batchListText(job, nextBatch, t, { busy = false } = {}) {
   const block = (title, items) => [title, ...items.map((it, i) => `${i + 1}. ${itemLine(it, t)}`)].join('\n');
   const blocks = [];
   if (job?.pending.length) blocks.push(block(t('batchListJob', { site: job.site, n: job.pending.length }), job.pending));
   if (nextBatch.length) blocks.push(block(t(job ? 'batchListNext' : 'batchListNoSite', { n: nextBatch.length }), nextBatch));
-  return blocks.length ? blocks.join('\n\n') : t('batchListEmpty');
+  if (blocks.length) return blocks.join('\n\n');
+  return t(busy ? 'batchListBusy' : 'batchListEmpty');
 }
 
 export function createBatchTimer(ms, onFire) {

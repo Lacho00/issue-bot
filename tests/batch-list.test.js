@@ -39,3 +39,9 @@ test('el comando y el aviso existen en los dos idiomas', () => {
   assert.equal(t('batchReceived', { count: 3, idle: '2 min' }), 'Recibido. Elementos en el lote: 3. Míralos con /lote. Lo cierro con /plan o tras 2 min sin mensajes.');
   assert.match(createT('en')('batchReceived', { count: 3, idle: '2 min' }), /3.*\/batch.*\/plan.*2 min/);
 });
+
+test('con Claude trabajando y sin elementos nuevos, no dice que el lote esté vacío', () => {
+  const job = { site: 'demo', pending: [] };
+  assert.equal(batchListText(job, [], t, { busy: true }), 'Claude ya está trabajando con el lote. No hay elementos nuevos.');
+  assert.equal(batchListText(job, [text('dos')], t, { busy: true }), 'Lote siguiente: 1\n1. dos');
+});

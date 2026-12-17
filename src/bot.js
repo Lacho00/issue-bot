@@ -80,6 +80,7 @@ const batch = createBatchTimer(cfg.batchIdleMs, () => closeBatch());
 // Acuse de recibo: uno solo por ráfaga, cuando pasan ACK_MS sin mensajes nuevos.
 const ACK_MS = 3000;
 const ack = createBatchTimer(ACK_MS, () => sendAck());
+let receiving = 0; // mensajes a medio guardar (capturas descargándose): el acuse espera al último
 const idleText = () => (cfg.batchIdleMs >= 60_000 ? `${Math.round(cfg.batchIdleMs / 60_000)} min` : `${Math.round(cfg.batchIdleMs / 1000)} s`);
 const notFoundText = (name, site) => `${t('notFound', { root: cfg.sitesRoot, name })}${site.suggestions.length ? t('notFoundMaybe', { list: site.suggestions.join(', ') }) : ''}`;
 // Se reconstruye en cada detección: son unos pocos ficheros y así nunca queda viejo.
@@ -173,7 +174,7 @@ bot.command(COMMANDS.status, (ctx) => {
   return ctx.reply(t('statusJob', { site: j.site, phase: phaseLabel(j.phase), working: busy ? t('working') : '', round: j.round ?? 1, pending: j.pending.length, next, tokens: j.contextTokens, dir: j.jobDir }));
 });
 
-bot.command(COMMANDS.list, () => say(batchListText(store.job, store.nextBatch, t)));
+bot.command(COMMANDS.list, () => say(batchListText(store.job, store.nextBatch, t, { busy })));
 
 bot.command(COMMANDS.cancel, (ctx) => {
   if (!killCurrent) return ctx.reply(t('noTurn'));
@@ -289,7 +290,7 @@ function closeJob() {
 
 // Solo con el lote abierto y su temporizador en marcha: si no, el bot ya ha dicho otra cosa.
 async function sendAck() {
-  if (!batch.pending || conflict) return;
+  if (receiving || !batch.pending || conflict) return;
   const count = (store.job ? store.job.pending : store.nextBatch).length;
   if (!count) return;
   try {
@@ -334,7 +335,12 @@ async function receive(ctx, items, { forwarded, hosts = [] }) {
       return say(t('forwardConflict', { other: m.site, host: m.host, site: job.site }), { reply_markup: kb });
     }
   }
-  await addToJob(tagged);
+  receiving++;
+  try {
+    await addToJob(tagged);
+  } finally {
+    receiving--;
+  }
   if (!store.job || !store.job.pending.length) return;
   if (store.job.phase === 'collecting') {
     if (!store.job.awaitingDirty) {
