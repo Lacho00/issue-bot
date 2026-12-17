@@ -516,6 +516,7 @@ async function onPermission({ tool_name, input }) {
   const decision = decidePermission(tool_name, input, { botDir: ROOT });
   if (decision.action === 'deny') return { behavior: 'deny', message: decision.message };
   if (!busy) return { behavior: 'deny', message: t('permNoTurn') };
+  if (decision.action === 'allow') return { behavior: 'allow' };
   const keys = grantKeys(tool_name, input);
   if (keys?.every((k) => grants.has(k))) return { behavior: 'allow' };
   const id = randomUUID().slice(0, 8);

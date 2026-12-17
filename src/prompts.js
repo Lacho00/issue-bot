@@ -10,7 +10,10 @@ Cada permiso que no esté cubierto le llega al dueño como un botón en Telegram
 - Para medir o capturar el sitio usa las herramientas mcp__playwright, no scripts de node ni python.
 - Bash corre en un sandbox sin red: solo escribe en el sitio y en la carpeta del trabajo, y lo de
   dentro se aprueba solo. Para recortar capturas usa magick ahí dentro.
-- wp y ${browser} corren fuera del sandbox: lánzalos solos, desde la raíz del sitio y sin --path.`;
+- wp y ${browser} corren fuera del sandbox: lánzalos solos, desde la raíz del sitio y sin --path.
+- wp eval siempre le pregunta al dueño. Para leer datos usa antes wp post list, wp post get,
+  wp post meta get (también para campos ACF), wp option get, wp term list y wp menu item list, que
+  no preguntan. Usa wp eval solo si ninguno da el dato, y junta en una llamada todo lo que necesites.`;
 
 const PLAN_ES = `
 FASE: PLAN (solo lectura). No edites ni crees archivos.
@@ -71,7 +74,10 @@ Every permission that is not already covered reaches the owner as a button in Te
 - To measure or capture the site use the mcp__playwright tools, not node or python scripts.
 - Bash runs in a sandbox with no network: it only writes to the site and the job folder, and what
   happens inside is approved automatically. To crop screenshots use magick in there.
-- wp and ${browser} run outside the sandbox: launch them on their own, from the site root and without --path.`;
+- wp and ${browser} run outside the sandbox: launch them on their own, from the site root and without --path.
+- wp eval always asks the owner. To read data use first wp post list, wp post get, wp post meta get
+  (also for ACF fields), wp option get, wp term list and wp menu item list, which do not ask. Use
+  wp eval only if none of them gives the data, and gather everything you need in one call.`;
 
 const PLAN_EN = `
 PHASE: PLAN (read-only). Do not edit or create files.

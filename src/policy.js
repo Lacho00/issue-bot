@@ -15,6 +15,8 @@ const CODEBASE_MEMORY_TOOLS = [
   'search_code', 'list_projects', 'index_status', 'detect_changes', 'get_graph_schema',
 ].map((t) => `mcp__codebase-memory-mcp__${t}`);
 
+const MCP_ALLOW = new Set([...PLAYWRIGHT_TOOLS, ...CODEBASE_MEMORY_TOOLS]);
+
 // Lista Bash del bot por fase. La usa buildSettings (allow) y el hook (lo que no está aquí se pregunta).
 export function BASH_ALLOW(phase) {
   return [
@@ -29,6 +31,18 @@ export function BASH_ALLOW(phase) {
     'Bash(wp post get:*)',
     'Bash(wp post meta get:*)',
     'Bash(wp post meta list:*)',
+    'Bash(wp menu list:*)',
+    'Bash(wp menu item list:*)',
+    'Bash(wp menu location list:*)',
+    'Bash(wp term list:*)',
+    'Bash(wp term get:*)',
+    'Bash(wp term meta list:*)',
+    'Bash(wp term meta get:*)',
+    'Bash(wp taxonomy list:*)',
+    'Bash(wp post-type list:*)',
+    'Bash(wp post term list:*)',
+    'Bash(wp media image-size:*)',
+    'Bash(wp rewrite list:*)',
     'Bash(wp theme list:*)',
     'Bash(wp plugin list:*)',
     ...BROWSERS.map((b) => `Bash(${b} --headless:*)`),
@@ -160,6 +174,9 @@ export function decidePermission(toolName, input = {}, { botDir } = {}) {
     const command = input.command ?? '';
     if (FORBIDDEN.some((re) => re.test(command)) || touchesBot(command, botDir)) return { action: 'deny', message: FORBIDDEN_MESSAGE };
   }
+  // En modo plan Claude Code pregunta por las herramientas MCP aunque estén en los allow de los
+  // settings: se aprueban aquí para que no lleguen al dueño. Con URL, solo http(s).
+  if (MCP_ALLOW.has(toolName) && (!input.url || /^https?:\/\//i.test(input.url))) return { action: 'allow' };
   return { action: 'ask' };
 }
 

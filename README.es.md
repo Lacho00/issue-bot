@@ -148,6 +148,8 @@ bot la aplica un hook `PreToolUse` (`src/policy-hook.js`) que corre antes que cu
   lista, y cada una de las demás también, o ser un filtro de la entrada estándar sin ficheros
   (`head`, `tail`, `wc`, `grep <patrón>`).
   Si hay `$(…)`, variables, subshell o redirecciones (salvo a `/dev/null` y `2>&1`), se pregunta.
+- Las herramientas de Playwright y del grafo que están en la lista del bot se aprueban solas en las
+  dos fases. El navegador solo abre sin preguntar URLs `http(s)`.
 - También pregunta los cambios en `package.json`, `composer.json`, `.npmrc`,
   `*.config.{js,cjs,mjs,ts}` y `wp-cli*.yml`,
   toda edición en la fase de plan y, al implementar, la que caiga fuera del sitio y de la

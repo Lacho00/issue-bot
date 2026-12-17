@@ -77,3 +77,12 @@ test('userMessage: marcador de captura por idioma', () => {
   assert.equal(userMessage(items), '[Captura: /x/a.jpg]');
   assert.equal(userMessage(items, { lang: 'en' }), '[Screenshot: /x/a.jpg]');
 });
+
+test('el prompt pide lecturas de wp antes que wp eval en ambos idiomas y fases', () => {
+  for (const lang of ['es', 'en']) for (const phase of ['plan', 'implement']) {
+    const p = systemPrompt({ phase, lang, site: 'x', sitePath: '/s/x', jobDir: '/j' });
+    assert.match(p, /wp eval/, `${lang} ${phase}`);
+    assert.match(p, /wp post meta get/, `${lang} ${phase}`);
+    assert.match(p, /wp menu item list/, `${lang} ${phase}`);
+  }
+});
