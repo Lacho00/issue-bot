@@ -125,6 +125,8 @@ allow commands on their own, the bot enforces its policy with a `PreToolUse` hoo
   they go through the bot's allow list. In a compound command every part must be on the list or
   be a plain stdin filter (`head`, `tail`, `wc`, `grep <pattern>`). `$(…)`, variables, subshells
   and redirections (other than to `/dev/null` and `2>&1`) are asked.
+- **Approved without asking:** the Playwright and code graph tools on the bot's list, in both
+  phases. The browser only opens `http(s)` URLs without asking.
 - **Asked:** changes to `package.json`, `composer.json`, `.npmrc`, `*.config.{js,cjs,mjs,ts}`
   and `wp-cli*.yml`; any edit during the plan phase; and, while implementing, any edit outside
   the site and the job folder.
