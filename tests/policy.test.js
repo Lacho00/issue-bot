@@ -521,3 +521,20 @@ test('grantKeys: envsync y los envoltorios de wp no se recuerdan', async () => {
     assert.equal(grantKeys('Bash', { command }), null, command);
   }
 });
+
+test('hook: las comillas no esconden --exec, --require, --ssh ni --http', () => {
+  const ctx = { ...plan, sandbox: true };
+  for (const command of ['wp envsync status "--require=/tmp/e.php"', "wp option get '--require=/tmp/e.php' home", 'wp envsync status --ex"ec"=x', 'wp post list "--ssh"=prod']) {
+    assert.equal(decisionOf(bash(command, ctx)), 'ask', command);
+  }
+});
+
+test('grantKeys: con comillas en el comando o subcomando no hay botón', async () => {
+  const { grantKeys } = await import('../src/policy.js');
+  for (const command of ['wp env"sync" push prod', 'wp "env"sync push prod', 'wp "envsync" push prod', 'wp d"b" query x', 'wp "ev"al-file x.php', '"w"p envsync push', 'g"it" stash', 'git "sta"sh', 'wp eval-file t.php "--ssh=x"', 'wp option get "--require=/tmp/e.php"']) {
+    assert.equal(grantKeys('Bash', { command }), null, command);
+  }
+  assert.deepEqual(grantKeys('Bash', { command: 'magick "a b.png" c.jpg' }), ['Bash:magick']);
+  assert.deepEqual(grantKeys('Bash', { command: 'wp post list --s="a b"' }), ['Bash:wp post list']);
+  assert.deepEqual(grantKeys('Bash', { command: 'wp eval-file "a b.php"' }), ['Bash:wp eval-file "a b.php"']);
+});

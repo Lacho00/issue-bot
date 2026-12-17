@@ -188,6 +188,8 @@ export function decidePermission(toolName, input = {}, { botDir } = {}) {
 // Devuelve { decision: 'deny' | 'ask', reason } o null (sigue el flujo normal de permisos).
 
 const WP_RISKY = /\s--(?:exec|require|ssh|http)\b/i;
+// El shell quita las comillas después de esta comprobación: "--exec" y --ex"ec" son --exec.
+const bare = (segment) => segment.replace(/["']/g, '');
 const WP_REMOTE = /\s--(?:require|ssh|http)\b/i;
 const CHROMIUM_FLAGS = new Set([
   '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
@@ -313,7 +315,7 @@ function bashDecision(command, ctx) {
   let viaReadOnly = false;
   for (const seg of segments) {
     if (inBotList(seg, ctx.phase)) {
-      if (/^wp\s/.test(seg) && WP_RISKY.test(seg)) return ask('wp con --exec, --require, --ssh o --http');
+      if (/^wp\s/.test(seg) && WP_RISKY.test(bare(seg))) return ask('wp con --exec, --require, --ssh o --http');
       if (BROWSER_SEGMENT.test(seg) && !chromiumOk(seg, ctx)) return ask('chromium con banderas o destinos fuera de lo permitido');
     } else if (stdinFilterOk(seg) || dbSelectOk(seg)) {
       viaReadOnly = true;
@@ -405,13 +407,18 @@ export function grantKeys(toolName, input = {}) {
     const base = words[0];
     if (!base || base.includes('=') || base.includes('/') || BROWSERS.includes(base)) return null;
     const sub = words.slice(1).filter((w) => !w.startsWith('-'));
+    // tokenize no une trozos como env"sync": el comando y sus subcomandos tienen que ir sin comillas.
+    const raw = segments[0].split(/\s+/).filter((w) => !w.startsWith('-'));
+    const plain = (n) => raw.slice(0, n).every((w) => !/["']/.test(w));
+    if (!plain(1)) return null;
     if (base !== 'wp' && UNSANDBOXED_RE.test(segments[0])) return null;
     if (base === 'wp') {
-      if (sub[0] === 'eval-file' && sub[1] && !WP_REMOTE.test(segments[0]) && segments[0].length <= EXACT_GRANT_MAX) return [`Bash:${segments[0]}`];
-      if (WP_RISKY.test(segments[0]) || !sub[0] || sub[0].startsWith('@') || WP_NO_GRANT.has(sub[0])) return null;
+      if (!plain(2)) return null;
+      if (sub[0] === 'eval-file' && sub[1] && !WP_REMOTE.test(bare(segments[0])) && segments[0].length <= EXACT_GRANT_MAX) return [`Bash:${segments[0]}`];
+      if (!plain(3) || WP_RISKY.test(bare(segments[0])) || !sub[0] || sub[0].startsWith('@') || WP_NO_GRANT.has(sub[0])) return null;
       return [`Bash:wp ${sub.slice(0, 2).join(' ')}`];
     }
-    if (['git', 'npm'].includes(base)) return sub[0] ? [`Bash:${base} ${sub[0]}`] : null;
+    if (['git', 'npm'].includes(base)) return sub[0] && plain(2) ? [`Bash:${base} ${sub[0]}`] : null;
     return [`Bash:${base}`];
   }
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
