@@ -263,8 +263,8 @@ que reinícialo tras cualquier cambio.
 | `BATCH_IDLE_MS` | `120000` | Milisegundos sin mensajes nuevos tras los que se cierra el lote. Entero positivo. |
 | `VHOST_DIR` | `/etc/httpd/conf/extra` | Carpeta de los vhosts de Apache (`httpd-*.conf`) que se usan para detectar el sitio. |
 
-Los comandos funcionan en los dos idiomas. En español: `/nuevo <sitio>`, `/estado`, `/cancelar`,
-`/cerrar`. En inglés: `/new <sitio>`, `/status`, `/cancel`, `/close`. `/plan` y `/start` son
+Los comandos funcionan en los dos idiomas. En español: `/nuevo <sitio>`, `/lote`, `/estado`,
+`/cancelar`, `/cerrar`. En inglés: `/new <sitio>`, `/batch`, `/status`, `/cancel`, `/close`. `/plan` y `/start` son
 iguales en ambos. Escribir `eso es todo` (o `that's all`) cierra el lote, igual que `/plan`.
 
 ## 5. Primer arranque
@@ -439,6 +439,7 @@ Bot:
 
 Útil en cualquier momento:
 
+- `/lote` lista los elementos del lote: los textos y el nombre de cada captura.
 - `/estado` muestra el sitio, la fase, la ronda, los elementos pendientes y la carpeta del
   trabajo.
 - `/cancelar` corta el turno de Claude en curso. Escribe `sigue`, para
