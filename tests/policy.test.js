@@ -432,3 +432,35 @@ test('hook: los otros nombres de Chromium siguen las mismas reglas que chromium'
   // Un nombre parecido no sale del sandbox: lo gobierna el sandbox, no la lista.
   assert.equal(decisionOf(bash('chromium-browserx --headless https://example.com/', sbx)), 'fallthrough');
 });
+
+test('las herramientas MCP de la lista se aprueban sin botón aunque Claude las pregunte en modo plan', () => {
+  for (const [tool, input] of [
+    ['mcp__playwright__browser_resize', { width: 1366, height: 900 }],
+    ['mcp__playwright__browser_navigate', { url: 'http://www.tienda-demo.example.com/' }],
+    ['mcp__playwright__browser_evaluate', { function: '() => 1' }],
+    ['mcp__codebase-memory-mcp__search_graph', { name_pattern: 'x' }],
+  ]) assert.deepEqual(decidePermission(tool, input), { action: 'allow' }, tool);
+});
+
+test('una herramienta MCP fuera de la lista se sigue preguntando', () => {
+  for (const tool of ['mcp__playwright__browser_file_upload', 'mcp__codebase-memory-mcp__delete_project', 'mcp__otro__x']) {
+    assert.deepEqual(decidePermission(tool, {}), { action: 'ask' }, tool);
+  }
+});
+
+test('el navegador solo abre sin preguntar URLs http(s)', () => {
+  for (const url of ['file:///etc/passwd', 'chrome://settings', 'javascript:alert(1)', 'data:text/html,x']) {
+    assert.deepEqual(decidePermission('mcp__playwright__browser_navigate', { url }), { action: 'ask' }, url);
+    assert.deepEqual(decidePermission('mcp__playwright__browser_tabs', { action: 'new', url }), { action: 'ask' }, url);
+  }
+});
+
+test('hook: lecturas de menús, términos y tipos de contenido siguen el flujo normal en plan', () => {
+  const ctx = { ...plan, sandbox: true };
+  for (const command of ['wp menu list', 'wp menu item list principal --format=json', 'wp menu location list', 'wp term list category', 'wp term get category 3', 'wp term meta list 3', 'wp term meta get 3 color', 'wp taxonomy list', 'wp post-type list', 'wp post term list 5 category', 'wp media image-size', 'wp rewrite list']) {
+    assert.equal(bash(command, ctx), null, command);
+  }
+  for (const command of ['wp menu delete principal', 'wp menu item delete 4', 'wp term delete category 3', 'wp term meta update 3 color x', 'wp post term set 5 category x', 'wp media regenerate', 'wp rewrite flush', 'wp menu list --exec="x"']) {
+    assert.equal(decisionOf(bash(command, ctx)), 'ask', command);
+  }
+});
