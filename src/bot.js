@@ -23,6 +23,7 @@ import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
 import { commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
+import { createPermissionPrompts } from './perm-prompts.js';
 
 // Node prueba IPv6 e IPv4 a la vez y da 250 ms a cada intento. En esta máquina IPv6 no tiene
 // ruta y la conexión IPv4 con api.telegram.org tarda 300-450 ms: con el plazo por defecto casi
@@ -73,7 +74,6 @@ if (store.recovered) console.error(`state.json ilegible: apartado en ${store.rec
 
 let busy = false;
 let killCurrent = null;
-const permissions = new Map();
 // Permisos del botón «Permitir en este trabajo». Viven en memoria hasta cerrar el trabajo.
 const grants = new Set();
 // Lote de mensajes: se cierra solo tras cfg.batchIdleMs sin mensajes nuevos (equivale a /plan).
@@ -540,12 +540,13 @@ bot.callbackQuery(/^approve(?::.*)?$/, async (ctx) => {
 bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   const [, id, choice] = ctx.match;
-  const p = permissions.get(id);
-  if (!p) return;
-  if (choice === 'always') for (const k of p.keys ?? []) grants.add(k);
-  p.resolve(choice === 'deny' ? { behavior: 'deny', message: t('permDeniedByOwner') } : { behavior: 'allow' });
-  const outcome = { allow: t('permAllowed'), deny: t('permDenied'), always: t('permAlways', { label: p.label }) }[choice];
-  await ctx.editMessageText(t('permOutcome', { text: p.text, outcome }));
+  permPrompts.answer(id, choice);
+});
+
+bot.callbackQuery(/^permg:(.+):(allow|deny|split)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const [, gid, choice] = ctx.match;
+  permPrompts.answerGroup(gid, choice);
 });
 
 // --- Permisos ---------------------------------------------------------------
@@ -557,26 +558,19 @@ async function onPermission({ tool_name, input }) {
   if (decision.action === 'allow') return { behavior: 'allow' };
   const keys = grantKeys(tool_name, input);
   if (keys?.every((k) => grants.has(k))) return { behavior: 'allow' };
-  const id = randomUUID().slice(0, 8);
-  const text = t('permText', { request: describeRequest(tool_name, input) });
   const label = keys ? keys[0].replace(/^(?:Bash|edit):/, '') : '';
-  const kb = new InlineKeyboard().text(t('btnAllow'), `perm:${id}:allow`).text(t('btnDeny'), `perm:${id}:deny`);
-  if (keys) kb.row().text(t('btnAlways', { label }), `perm:${id}:always`);
-  const msg = await say(text, { reply_markup: kb });
-  return new Promise((resolve) => {
-    const timer = setTimeout(async () => {
-      permissions.delete(id);
-      resolve({ behavior: 'deny', message: t('permTimeout') });
-      await bot.api.editMessageText(chat(), msg.message_id, t('permOutcome', { text, outcome: t('permTimeoutOutcome') })).catch(() => {});
-    }, cfg.permissionTimeoutMs);
-    permissions.set(id, {
-      text,
-      keys,
-      label,
-      resolve: (r) => { clearTimeout(timer); permissions.delete(id); resolve(r); },
-    });
-  });
+  return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label });
 }
+
+// Peticiones que llegan juntas comparten mensaje («Permitir todo»); ver perm-prompts.js.
+const permPrompts = createPermissionPrompts({
+  send: (text, markup) => say(text, markup ? { reply_markup: markup } : {}),
+  // Sin botones se manda un teclado vacío explícito para que Telegram quite el anterior.
+  edit: (id, text, markup) => bot.api.editMessageText(chat(), id, text, { reply_markup: markup ?? { inline_keyboard: [] } }),
+  t,
+  timeoutMs: cfg.permissionTimeoutMs,
+  onAlways: (keys) => { for (const k of keys) grants.add(k); },
+});
 
 // --- Turnos -----------------------------------------------------------------
 

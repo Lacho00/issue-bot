@@ -384,6 +384,11 @@ Bot:
     → Allowed for this job: wp post list
 ```
 
+If another request arrives while one is still unanswered (Claude runs several commands at once),
+it joins the same message: "Permissions (2):" with a numbered list and the buttons **Allow all**,
+**Deny all** and **One by one**. "One by one" sends each pending request in its own message, with
+the usual buttons. The timeout runs for each request on its own.
+
 When Claude finishes, the bot sends the report file and a summary:
 
 ```
