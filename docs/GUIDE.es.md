@@ -433,7 +433,9 @@ Tras el informe, si el repo tiene cambios, el bot propone un commit: el mensaje 
 Claude en `informe.json` (campo `commit`; si falta, `QA <sitio> <fecha>`) y el `git status
 --short`. **Hacer commit** ejecuta `git add -A` y `git commit` en el repo del sitio, **Cambiar
 mensaje** toma como mensaje el siguiente texto que escribas y **Ahora no** lo deja para ti. Si el
-repo ya tenía cambios al abrir el trabajo, el aviso lo dice: entran en el mismo commit. Después
+repo ya tenía cambios al abrir el trabajo, el aviso lo dice: entran en el mismo commit. La
+carpeta `.playwright-mcp/` que deja el navegador de Claude en el sitio queda fuera del status y
+del commit. Después
 del commit, si la rama tiene upstream, sale **Hacer push (rama → upstream)**; el push solo va a
 ese upstream.
 

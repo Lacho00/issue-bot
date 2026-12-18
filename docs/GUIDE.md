@@ -430,6 +430,8 @@ suggests in `informe.json` (the `commit` field; `QA <site> <date>` if it is miss
 status --short`. **Commit** runs `git add -A` and `git commit` in the site repo, **Change
 message** takes the next text you write as the message, and **Not now** leaves it to you. If the
 repo already had changes when the job opened, the prompt says so: they go into the same commit.
+The `.playwright-mcp/` folder that Claude's browser leaves in the site stays out of both the
+status and the commit.
 After the commit, if the branch has an upstream, a **Push (branch → upstream)** button appears;
 the push only goes to that upstream.
 

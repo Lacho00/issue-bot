@@ -23,7 +23,7 @@ import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
 import { createOutageTracker, outageTransformer } from './outage.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
-import { commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
+import { STATUS_ARGS, commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
 import { createPermissionPrompts } from './perm-prompts.js';
 
 // Node prueba IPv6 e IPv4 a la vez y da 250 ms a cada intento. En esta máquina IPv6 no tiene
@@ -293,7 +293,7 @@ async function openJob(name, reason = '', before = '') {
   lastPrompt = '';
   const saved = store.takeNextBatch();
   let dirty = '';
-  try { dirty = execFileSync('git', ['-C', site.path, 'status', '--short'], { encoding: 'utf8' }).replace(/[\r\n]+$/, ''); } catch { dirty = ''; }
+  try { dirty = execFileSync('git', ['-C', site.path, ...STATUS_ARGS], { encoding: 'utf8' }).replace(/[\r\n]+$/, ''); } catch { dirty = ''; }
   // Con el repo sucio el lote no se cierra solo hasta que el dueño diga Seguir.
   if (dirty) store.setAwaitingDirty(true);
 
