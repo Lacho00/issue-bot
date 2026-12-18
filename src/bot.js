@@ -571,9 +571,12 @@ bot.callbackQuery(/^approve(?::.*)?$/, async (ctx) => {
 });
 
 bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
   const [, id, choice] = ctx.match;
-  permPrompts.answer(id, choice);
+  if (permPrompts.answer(id, choice)) return ctx.answerCallbackQuery();
+  // Ya resuelta (o de antes de un reinicio): si la edición del resultado no llegó a Telegram, el
+  // mensaje conserva sus botones. Se quitan y se avisa, en vez de ignorar el clic.
+  await ctx.answerCallbackQuery({ text: t('permStale') });
+  return ctx.editMessageReplyMarkup().catch(() => {});
 });
 
 // --- Permisos ---------------------------------------------------------------
