@@ -20,6 +20,14 @@ export function batchListText(job, nextBatch, t, { busy = false } = {}) {
   return t(busy ? 'batchListBusy' : 'batchListEmpty');
 }
 
+// Lista sobre la que /quitar N cuenta: la del último /lote (listed, con null en lo ya quitado)
+// mientras le quede algún elemento en el lote; si no, el lote actual. Así, tras quitar o mandar a
+// Claude todo lo listado, /quitar 1 se refiere a lo que llegó después, no da «ya no está».
+export function removeList(listed, current) {
+  if (listed?.some((it) => it && current.includes(it))) return listed;
+  return current;
+}
+
 export function createBatchTimer(ms, onFire) {
   let timer = null;
   const clear = () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { batchListText } from '../src/batch.js';
+import { batchListText, removeList } from '../src/batch.js';
 import { COMMANDS, createT } from '../src/i18n.js';
 
 const t = createT('es');
@@ -51,4 +51,20 @@ test('/quitar existe en los dos idiomas y sale en la ayuda', () => {
   assert.deepEqual(COMMANDS.remove, ['quitar', 'remove']);
   assert.match(t('start'), /\/quitar N/);
   assert.match(createT('en')('start'), /\/remove N/);
+});
+
+test('removeList: usa la lista del último /lote mientras le quede algún elemento vivo', () => {
+  const a = { type: 'text', text: 'a' };
+  const b = { type: 'text', text: 'b' };
+  const c = { type: 'text', text: 'c' };
+  assert.equal(removeList(null, [a, b]).length, 2);
+  assert.deepEqual(removeList([a, null, b], [b, c]), [a, null, b]);
+});
+
+test('removeList: si ningún elemento del último /lote sigue en el lote, numera sobre el lote actual', () => {
+  const a = { type: 'text', text: 'a' };
+  const b = { type: 'text', text: 'b' };
+  const c = { type: 'text', text: 'c' };
+  assert.deepEqual(removeList([a, null], [b, c]), [b, c]);
+  assert.deepEqual(removeList([null], [c]), [c]);
 });
