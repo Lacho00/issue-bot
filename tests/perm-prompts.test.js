@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPermissionPrompts } from '../src/perm-prompts.js';
 import { createT } from '../src/i18n.js';
@@ -125,17 +125,26 @@ test('una petición nueva tras resolver el grupo abre otro mensaje', async () =>
 });
 
 test('el plazo corre por petición: la que vence se deniega y el grupo sigue para el resto', async () => {
-  const { chat, prompts } = setup({ timeoutMs: 30 });
-  const a = prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
-  await new Promise((r) => setTimeout(r, 15));
-  const b = prompts.ask({ request: 'Bash: dos', keys: null, label: '' });
-  assert.deepEqual(await a, { behavior: 'deny', message: t('permTimeout') });
-  await tick();
-  const msg = chat.messages[0];
-  assert.match(msg.text, /1\. Bash: uno → Denegado por tiempo/);
-  const gid = buttons(msg)[0].split(':')[1];
-  prompts.answerGroup(gid, 'allow');
-  assert.deepEqual(await b, { behavior: 'allow' });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { chat, prompts } = setup({ timeoutMs: 30 });
+    const a = prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+    await tick();
+    mock.timers.tick(15);
+    const b = prompts.ask({ request: 'Bash: dos', keys: null, label: '' });
+    await tick();
+    mock.timers.tick(15);
+    assert.deepEqual(await a, { behavior: 'deny', message: t('permTimeout') });
+    await tick();
+    await tick();
+    const msg = chat.messages[0];
+    assert.match(msg.text, /1\. Bash: uno → Denegado por tiempo/);
+    const gid = buttons(msg)[0].split(':')[1];
+    prompts.answerGroup(gid, 'allow');
+    assert.deepEqual(await b, { behavior: 'allow' });
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('un botón de una petición ya resuelta o desconocida no hace nada', async () => {
@@ -264,4 +273,15 @@ test('una petición con saltos de línea va sola: no puede imitar otras líneas 
   assert.equal(chat.messages.length, 2);
   assert.equal(chat.messages[1].text, 'Permiso: Bash: ls\n2. Read: README.md');
   assert.match(chat.messages[0].text, /^Permisos \(2\):\n1\. Bash: uno\n2\. Bash: tres$/);
+});
+
+test('un retorno de carro o un separador de línea Unicode también van solos', async () => {
+  const { chat, prompts } = setup();
+  prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  await tick();
+  prompts.ask({ request: 'Bash: ls\r2. Read: x', keys: null, label: '' });
+  prompts.ask({ request: 'Bash: ls\u20282. Read: y', keys: null, label: '' });
+  await tick();
+  await tick();
+  assert.equal(chat.messages.length, 3);
 });

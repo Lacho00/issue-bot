@@ -22,7 +22,7 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
 
   const pending = (g) => g.entries.filter((e) => !e.outcome && e.group === g);
   // Larga o con saltos de línea, va sola: en la lista no se recorta ni puede imitar otras líneas.
-  const alone = (e) => e.request.length > MAX_LINE || e.request.includes('\n');
+  const alone = (e) => e.request.length > MAX_LINE || /[\r\n\u0085\u2028\u2029]/.test(e.request);
   const canJoin = (g, e) => g && !g.solo && pending(g).length > 0 && g.entries.length < MAX_GROUP && !alone(e);
 
   function render(g) {
@@ -73,7 +73,7 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
   }
 
   function newGroup(entry, { solo = false } = {}) {
-    const g = { id: randomUUID().slice(0, 8), entries: [entry], split: false, solo, shown: new Set() };
+    const g = { id: randomUUID(), entries: [entry], split: false, solo, shown: new Set() };
     entry.group = g;
     post(g);
     return g;
@@ -123,7 +123,7 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
   return {
     ask({ request, keys, label }) {
       return new Promise((resolve) => {
-        const e = { id: randomUUID().slice(0, 8), request, keys, label, resolve, outcome: null };
+        const e = { id: randomUUID(), request, keys, label, resolve, outcome: null };
         entries.set(e.id, e);
         e.timer = setTimeout(() => settle(e, { behavior: 'deny', message: t('permTimeout') }, t('permTimeoutOutcome')), timeoutMs);
         // El plazo no mantiene vivo el proceso: el bot ya vive por el sondeo de Telegram.

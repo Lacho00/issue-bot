@@ -565,7 +565,8 @@ async function onPermission({ tool_name, input }) {
 // Peticiones que llegan juntas comparten mensaje («Permitir todo»); ver perm-prompts.js.
 const permPrompts = createPermissionPrompts({
   send: (text, markup) => say(text, markup ? { reply_markup: markup } : {}),
-  edit: (id, text, markup) => bot.api.editMessageText(chat(), id, text, markup ? { reply_markup: markup } : {}),
+  // Sin botones se manda un teclado vacío explícito para que Telegram quite el anterior.
+  edit: (id, text, markup) => bot.api.editMessageText(chat(), id, text, { reply_markup: markup ?? { inline_keyboard: [] } }),
   t,
   timeoutMs: cfg.permissionTimeoutMs,
   onAlways: (keys) => { for (const k of keys) grants.add(k); },
