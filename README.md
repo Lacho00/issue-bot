@@ -103,8 +103,9 @@ access to that machine.
   `OWNER_ID` by hand before starting. After that it ignores every other user and every other chat.
 - **The token is the key.** Anyone with `TELEGRAM_TOKEN` can impersonate the bot. Keep `.env` at
   mode 600 and out of the repo (it is in `.gitignore`).
-- **No commits, no push.** Changes stay in the site's working tree for you to review. The policy
-  below denies `git commit`, `push` and destructive commands.
+- **Claude does not commit or push.** Changes stay in the site's working tree for you to review.
+  The policy below denies `git commit`, `push` and destructive commands. The bot itself commits
+  and pushes, only when you press its buttons after the report.
 - **Meant for local copies.** Run it against development sites, not production.
 
 ## Permission policy

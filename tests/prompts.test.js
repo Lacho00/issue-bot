@@ -86,3 +86,11 @@ test('el prompt pide lecturas de wp antes que wp eval en ambos idiomas y fases',
     assert.match(p, /wp menu item list/, `${lang} ${phase}`);
   }
 });
+
+test('implement: el informe propone un mensaje de commit en ambos idiomas', () => {
+  for (const lang of ['es', 'en']) {
+    const p = systemPrompt({ ...ctx, phase: 'implement', lang });
+    assert.match(p, /"commit": "/, lang);
+    assert.match(p, lang === 'es' ? /"commit": "[^"]*una línea[^"]*git log/ : /"commit": "[^"]*one line[^"]*git log/, lang);
+  }
+});
