@@ -69,3 +69,13 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
     },
   };
 }
+
+// Botón perm:<id>:<choice> de Telegram (ctx de grammY). Si la petición ya está resuelta (o es de
+// antes de un reinicio) y la edición del resultado no llegó a Telegram, el mensaje conserva sus
+// botones: se quitan y se avisa, en vez de ignorar el clic.
+export async function handlePermissionClick(prompts, ctx, t) {
+  const [, id, choice] = ctx.match;
+  if (prompts.answer(id, choice)) return ctx.answerCallbackQuery();
+  await ctx.answerCallbackQuery({ text: t('permStale') });
+  return ctx.editMessageReplyMarkup().catch(() => {});
+}

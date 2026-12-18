@@ -24,7 +24,7 @@ import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
 import { createOutageTracker, outageTransformer } from './outage.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
 import { STATUS_ARGS, commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
-import { createPermissionPrompts } from './perm-prompts.js';
+import { createPermissionPrompts, handlePermissionClick } from './perm-prompts.js';
 
 // Node prueba IPv6 e IPv4 a la vez y da 250 ms a cada intento. En esta máquina IPv6 no tiene
 // ruta y la conexión IPv4 con api.telegram.org tarda 300-450 ms: con el plazo por defecto casi
@@ -571,12 +571,7 @@ bot.callbackQuery(/^approve(?::.*)?$/, async (ctx) => {
   return runTurn();
 });
 
-bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, async (ctx) => {
-  const [, id, choice] = ctx.match;
-  if (permPrompts.answer(id, choice)) return ctx.answerCallbackQuery();
-  // Ya resuelta (o de antes de un reinicio): si la edición del resultado no llegó a Telegram, el
-  // mensaje conserva sus botones. Se quitan y se avisa, en vez de ignorar el clic.
-  await ctx.answerCallbackQuery({ text: t('permStale') });
+bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, (ctx) => handlePermissionClick(permPrompts, ctx, t));
   return ctx.editMessageReplyMarkup().catch(() => {});
 });
 

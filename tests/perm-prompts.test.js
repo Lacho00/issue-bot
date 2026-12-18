@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPermissionPrompts } from '../src/perm-prompts.js';
+import { createPermissionPrompts, handlePermissionClick } from '../src/perm-prompts.js';
 import { createT } from '../src/i18n.js';
 
 const t = createT('es');
@@ -133,4 +133,49 @@ test('onAlways recibe el contexto de la petición, y un fallo suyo no deja la pe
   assert.deepEqual(await p, { behavior: 'allow' });
   await tick();
   assert.match(chat.messages[0].text, /→ Permitido$/);
+});
+
+// Contexto de grammY de mentira para el botón de una petición.
+function fakeCtx(id, choice) {
+  const calls = [];
+  return {
+    calls,
+    match: [`perm:${id}:${choice}`, id, choice],
+    answerCallbackQuery: async (o) => { calls.push(['answer', o]); },
+    editMessageReplyMarkup: async () => { calls.push(['clearButtons']); },
+  };
+}
+
+test('botón de una petición pendiente: la resuelve y contesta sin texto', async () => {
+  const { chat, prompts } = setup();
+  const p = prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  await tick();
+  const ctx = fakeCtx(idOf(chat.messages[0]), 'allow');
+  await handlePermissionClick(prompts, ctx, t);
+  assert.deepEqual(await p, { behavior: 'allow' });
+  assert.deepEqual(ctx.calls, [['answer', undefined]]);
+});
+
+test('si la edición del resultado no llegó, un clic en los botones viejos los quita y avisa', async () => {
+  const chat = fakeChat();
+  const edit = async () => { throw new Error('Too Many Requests'); };
+  const prompts = createPermissionPrompts({ send: chat.send, edit, t, timeoutMs: 60_000, onAlways: () => {} });
+  const p = prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  await tick();
+  const id = idOf(chat.messages[0]);
+  prompts.answer(id, 'deny');
+  assert.equal((await p).behavior, 'deny');
+  await tick();
+  assert.equal(buttons(chat.messages[0]).length, 2); // Telegram conserva los botones
+  const ctx = fakeCtx(id, 'allow');
+  await handlePermissionClick(prompts, ctx, t);
+  assert.deepEqual(ctx.calls, [['answer', { text: t('permStale') }], ['clearButtons']]);
+});
+
+test('quitar los botones viejos que fallan no rompe el manejador', async () => {
+  const { prompts } = setup();
+  const ctx = fakeCtx('nope', 'allow');
+  ctx.editMessageReplyMarkup = async () => { throw new Error('message to edit not found'); };
+  await handlePermissionClick(prompts, ctx, t);
+  assert.deepEqual(ctx.calls, [['answer', { text: t('permStale') }]]);
 });
