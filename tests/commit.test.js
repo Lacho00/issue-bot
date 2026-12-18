@@ -120,3 +120,10 @@ test('pushBranch sube solo la rama actual a su upstream aunque la config de push
 test('pushBranch lanza sin upstream', async () => {
   await assert.rejects(pushBranch(repo()), /upstream/i);
 });
+
+test('repoStatus conserva el espacio inicial de la primera línea ( M = cambio sin preparar)', async () => {
+  const dir = repo();
+  writeFileSync(path.join(dir, 'a.txt'), 'cambio\n');
+  writeFileSync(path.join(dir, 'b.txt'), 'b\n');
+  assert.equal(await repoStatus(dir), ' M a.txt\n?? b.txt');
+});
