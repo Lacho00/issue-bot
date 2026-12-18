@@ -6,64 +6,97 @@ import { randomUUID } from 'node:crypto';
 //
 // send(text, reply_markup) → { message_id }, edit(message_id, text, reply_markup): Telegram.
 // onAlways(keys): el dueño pulsó «Permitir … en este trabajo».
+//
+// «Permitir todo» solo actúa sobre lo que el dueño ha visto: las peticiones del último texto que
+// Telegram aceptó (g.shown). Nada se recorta: una petición larga va siempre sola, y un grupo
+// lleva como mucho MAX_GROUP peticiones, así que su texto cabe en un mensaje.
 const MAX_LINE = 300;
+const MAX_GROUP = 10;
+
+const notModified = (e) => /message is not modified/i.test(e?.description ?? e?.message ?? '');
 
 export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) {
   const entries = new Map(); // id → petición sin responder
   const groups = new Map(); // gid → grupo con alguna petición sin responder
   let open = null; // grupo que acepta peticiones nuevas
 
-  const short = (s) => (s.length > MAX_LINE ? `${s.slice(0, MAX_LINE - 1)}…` : s);
   const pending = (g) => g.entries.filter((e) => !e.outcome && e.group === g);
+  const canJoin = (g, e) => g && !g.solo && pending(g).length > 0 && g.entries.length < MAX_GROUP && e.request.length <= MAX_LINE;
 
   function render(g) {
     if (g.entries.length === 1 && !g.split) {
       const e = g.entries[0];
       const text = t('permText', { request: e.request });
       if (e.outcome) return { text: t('permOutcome', { text, outcome: e.outcome }), markup: undefined };
-      const row = [{ text: t('btnAllow'), callback_data: `perm:${e.id}:allow` }, { text: t('btnDeny'), callback_data: `perm:${e.id}:deny` }];
-      const rows = [row];
+      const rows = [[{ text: t('btnAllow'), callback_data: `perm:${e.id}:allow` }, { text: t('btnDeny'), callback_data: `perm:${e.id}:deny` }]];
       if (e.keys) rows.push([{ text: t('btnAlways', { label: e.label }), callback_data: `perm:${e.id}:always` }]);
       return { text, markup: { inline_keyboard: rows } };
     }
     const list = g.entries
       .map((e, i) => {
-        const outcome = e.group !== g ? t('permSplitOutcome') : e.outcome;
-        return `${i + 1}. ${short(e.request)}${outcome ? ` → ${outcome}` : ''}`;
+        const outcome = e.group === g ? e.outcome : t('permSplitOutcome');
+        return `${i + 1}. ${e.request}${outcome ? ` → ${outcome}` : ''}`;
       })
       .join('\n');
     const text = t('permGroup', { n: g.entries.length, list });
     if (!pending(g).length) return { text, markup: undefined };
-    const row = [
-      { text: t('btnAllowAll'), callback_data: `permg:${g.id}:allow` },
-      { text: t('btnDenyAll'), callback_data: `permg:${g.id}:deny` },
+    const rows = [
+      [{ text: t('btnAllowAll'), callback_data: `permg:${g.id}:allow` }, { text: t('btnDenyAll'), callback_data: `permg:${g.id}:deny` }],
+      [{ text: t('btnOneByOne'), callback_data: `permg:${g.id}:split` }],
     ];
-    return { text, markup: { inline_keyboard: [row, [{ text: t('btnOneByOne'), callback_data: `permg:${g.id}:split` }]] } };
+    return { text, markup: { inline_keyboard: rows } };
+  }
+
+  // Ids que lleva el texto que se va a enviar: si Telegram lo acepta, el dueño los ha visto.
+  const visibleIds = (g) => new Set(g.entries.map((e) => e.id));
+
+  // Mensaje nuevo para el grupo. Si no sale, el dueño no puede contestar: se deniega ya.
+  function post(g) {
+    groups.set(g.id, g);
+    const ids = visibleIds(g);
+    const { text, markup } = render(g);
+    g.chain = send(text, markup).then(
+      (msg) => {
+        g.shown = ids;
+        // Pudo resolverse algo (plazo) mientras se enviaba: se redibuja.
+        if (g.entries.some((e) => e.outcome || e.group !== g)) refresh(g);
+        return msg;
+      },
+      () => {
+        if (open === g) open = null;
+        for (const e of pending(g)) settle(e, { behavior: 'deny', message: t('permSendFailed') }, t('permDenied'), false);
+        return null;
+      },
+    );
+  }
+
+  function newGroup(entry, { solo = false } = {}) {
+    const g = { id: randomUUID().slice(0, 8), entries: [entry], split: false, solo, shown: new Set() };
+    entry.group = g;
+    post(g);
+    return g;
   }
 
   // Las ediciones de un mensaje van en fila: si no, una vieja puede llegar después de una nueva.
   function refresh(g) {
     g.chain = g.chain.then(async (msg) => {
       if (!msg) return msg;
+      const ids = visibleIds(g);
       const { text, markup } = render(g);
-      await edit(msg.message_id, text, markup).catch(() => {});
+      try {
+        await edit(msg.message_id, text, markup);
+        g.shown = ids;
+      } catch (e) {
+        if (notModified(e)) {
+          g.shown = ids;
+          return msg;
+        }
+        // El mensaje se quedó con el texto viejo: lo que no se ve pasa a su propio mensaje.
+        if (open === g) open = null;
+        for (const p of pending(g)) if (!g.shown.has(p.id)) newGroup(p, { solo: true });
+      }
       return msg;
     });
-  }
-
-  function newGroup(entry) {
-    const g = { id: randomUUID().slice(0, 8), entries: [entry], split: false };
-    entry.group = g;
-    groups.set(g.id, g);
-    const { text, markup } = render(g);
-    g.chain = send(text, markup).catch(() => {
-      // Sin mensaje el dueño no puede contestar: se deniega ya y el grupo deja de aceptar.
-      if (open === g) open = null;
-      groups.delete(g.id);
-      for (const e of g.entries) settle(e, { behavior: 'deny', message: t('permSendFailed') }, t('permDenied'), false);
-      return null;
-    });
-    return g;
   }
 
   function settle(e, result, outcome, redraw = true) {
@@ -81,10 +114,8 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
     return true;
   }
 
-  const results = {
-    allow: () => ({ behavior: 'allow' }),
-    deny: () => ({ behavior: 'deny', message: t('permDeniedByOwner') }),
-  };
+  const allow = () => ({ behavior: 'allow' });
+  const deny = () => ({ behavior: 'deny', message: t('permDeniedByOwner') });
 
   return {
     ask({ request, keys, label }) {
@@ -92,10 +123,21 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
         const e = { id: randomUUID().slice(0, 8), request, keys, label, resolve, outcome: null };
         entries.set(e.id, e);
         e.timer = setTimeout(() => settle(e, { behavior: 'deny', message: t('permTimeout') }, t('permTimeoutOutcome')), timeoutMs);
-        if (open && pending(open).length) {
+        // El plazo no mantiene vivo el proceso: el bot ya vive por el sondeo de Telegram.
+        e.timer.unref?.();
+        if (canJoin(open, e)) {
           e.group = open;
           open.entries.push(e);
-          refresh(open);
+          if (open.entries.length >= MAX_GROUP) {
+            const full = open;
+            open = null;
+            refresh(full);
+          } else {
+            refresh(open);
+          }
+        } else if (request.length > MAX_LINE) {
+          // Larga: sola y sin aceptar otras, para enseñarla entera. El grupo abierto sigue.
+          newGroup(e, { solo: true });
         } else {
           open = newGroup(e);
         }
@@ -108,44 +150,31 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
       if (!e) return false;
       if (choice === 'always') {
         if (e.keys) onAlways(e.keys);
-        return settle(e, results.allow(), e.keys ? t('permAlways', { label: e.label }) : t('permAllowed'));
+        return settle(e, allow(), e.keys ? t('permAlways', { label: e.label }) : t('permAllowed'));
       }
-      return settle(e, results[choice === 'deny' ? 'deny' : 'allow'](), choice === 'deny' ? t('permDenied') : t('permAllowed'));
+      if (choice === 'deny') return settle(e, deny(), t('permDenied'));
+      return settle(e, allow(), t('permAllowed'));
     },
 
-    // Botón del grupo: allow, deny o split. false si el grupo ya no tiene nada pendiente.
+    // Botón del grupo: allow, deny o split. false si el grupo no tiene nada pendiente y visto.
     answerGroup(gid, choice) {
       const g = groups.get(gid);
       if (!g) return false;
-      const todo = pending(g);
+      const todo = pending(g).filter((e) => g.shown.has(e.id));
       if (!todo.length) return false;
       if (choice === 'split') {
         g.split = true;
-        groups.delete(g.id);
         if (open === g) open = null;
-        // Cada petición pasa a su propio mensaje; el del grupo queda como registro.
-        for (const e of todo) {
-          const single = { id: randomUUID().slice(0, 8), entries: [e], split: false, chain: Promise.resolve(null) };
-          e.group = single;
-          groups.set(single.id, single);
-        }
+        // Cada petición pendiente pasa a su propio mensaje; el del grupo queda como registro.
+        for (const e of pending(g)) newGroup(e, { solo: true });
+        groups.delete(g.id);
         refresh(g);
-        // Los mensajes sueltos salen después de editar el del grupo, en orden.
-        g.chain = g.chain.then(async (msg) => {
-          for (const e of todo) {
-            const single = e.group;
-            const { text, markup } = render(single);
-            single.chain = send(text, markup).catch(() => null);
-            const sent = await single.chain;
-            // Pudo resolverse (plazo) mientras se mandaba: se redibuja con el resultado.
-            if (sent && e.outcome) refresh(single);
-          }
-          return msg;
-        });
         return true;
       }
-      const deny = choice === 'deny';
-      for (const e of todo) settle(e, results[deny ? 'deny' : 'allow'](), deny ? t('permDenied') : t('permAllowed'), false);
+      for (const e of todo) {
+        if (choice === 'deny') settle(e, deny(), t('permDenied'), false);
+        else settle(e, allow(), t('permAllowed'), false);
+      }
       refresh(g);
       return true;
     },

