@@ -173,3 +173,21 @@ test('los pathspecs funcionan aunque el entorno tenga GIT_LITERAL_PATHSPECS=1', 
     delete process.env.GIT_LITERAL_PATHSPECS;
   }
 });
+
+test('commitAll cierra un merge en curso (sin commit parcial) y deja fuera .playwright-mcp/', async () => {
+  const dir = repo();
+  git(dir, 'checkout', '-q', '-b', 'otra');
+  writeFileSync(path.join(dir, 'c.txt'), 'c\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'c');
+  git(dir, 'checkout', '-q', 'main');
+  writeFileSync(path.join(dir, 'd.txt'), 'd\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'd');
+  git(dir, 'merge', '-q', '--no-commit', '--no-ff', 'otra');
+  mkdirSync(path.join(dir, '.playwright-mcp'));
+  writeFileSync(path.join(dir, '.playwright-mcp', 'page.yml'), 'x\n');
+  await commitAll(dir, 'merge');
+  assert.equal(git(dir, 'rev-list', '--count', '--merges', 'HEAD'), '1');
+  assert.doesNotMatch(git(dir, 'show', '--name-only', '--format=', 'HEAD'), /playwright/);
+});

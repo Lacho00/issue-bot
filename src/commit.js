@@ -12,7 +12,6 @@ const env = () => {
 const MAX_MESSAGE = 200;
 // Todo el repo menos los artefactos del navegador de Claude (mcp__playwright), que deja en la
 // carpeta del sitio: status y add usan el mismo pathspec, así la oferta enseña lo que se commitea.
-// commit también lo usa: así no entra nada de esa carpeta que ya estuviera en el índice.
 const PATHS = ['--', ':/', ':(exclude).playwright-mcp'];
 // Mismo status para el aviso de repo sucio al abrir un trabajo (bot.js, síncrono).
 export const STATUS_ARGS = ['status', '--short', ...PATHS];
@@ -57,7 +56,10 @@ export async function currentBranch(dir) {
 // el commit.
 export async function commitAll(dir, message) {
   await git(dir, ['add', '-A', ...PATHS]);
-  await git(dir, ['commit', '-m', message, ...PATHS]);
+  // Lo de esa carpeta que ya estuviera en el índice se saca de él (sin tocar los ficheros). No se
+  // pasa pathspec a commit: sería un commit parcial, que git rechaza con un merge en curso.
+  await git(dir, ['reset', '-q', '--', '.playwright-mcp']);
+  await git(dir, ['commit', '-m', message]);
   return { hash: await git(dir, ['rev-parse', '--short', 'HEAD']), branch: await currentBranch(dir) };
 }
 
