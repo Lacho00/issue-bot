@@ -277,3 +277,45 @@ test('si guardar falla, addGrants no deja el permiso en memoria', () => {
   assert.throws(() => st.addGrants(['a']));
   assert.equal(st.hasGrants(['a']), false);
 });
+
+test('listItems da lo pendiente del trabajo y luego el lote siguiente, como /lote', () => {
+  const st = new Store(file());
+  st.open(base);
+  st.addPending({ type: 'text', text: 'Hola' });
+  st.addToNextBatch({ type: 'text', text: 'otro sitio' });
+  assert.deepEqual(st.listItems().map((it) => it.text), ['Hola', 'otro sitio']);
+});
+
+test('removeItem quita el elemento por referencia, del trabajo o del lote siguiente', () => {
+  const f = file();
+  const st = new Store(f);
+  st.open(base);
+  st.addPending({ type: 'text', text: 'Hola' });
+  st.addPending({ type: 'text', text: 'issue 1' });
+  st.addToNextBatch({ type: 'text', text: 'otro sitio' });
+  const [hola, , otro] = st.listItems();
+  assert.equal(st.removeItem(hola), true);
+  assert.equal(st.removeItem(otro), true);
+  assert.deepEqual(st.listItems().map((it) => it.text), ['issue 1']);
+  const again = new Store(f);
+  again.load();
+  assert.deepEqual(again.job.pending.map((it) => it.text), ['issue 1']);
+  assert.deepEqual(again.nextBatch, []);
+});
+
+test('removeItem da false si el elemento ya no está (otro /quitar, o Claude ya lo tiene)', () => {
+  const st = new Store(file());
+  st.open(base);
+  st.addPending({ type: 'text', text: 'a' });
+  const [a] = st.listItems();
+  st.takePending();
+  assert.equal(st.removeItem(a), false);
+  assert.equal(st.removeItem(null), false);
+});
+
+test('si guardar falla, removeItem deja el elemento donde estaba', () => {
+  const st = new Store(path.join(file(), 'no-existe', 'state.json'));
+  st.nextBatch = [{ type: 'text', text: 'a' }];
+  assert.throws(() => st.removeItem(st.nextBatch[0]));
+  assert.equal(st.nextBatch.length, 1);
+});

@@ -73,6 +73,29 @@ export class Store {
     return items;
   }
 
+  // Lo que lista /lote, en su orden: lo pendiente del trabajo y después el lote guardado.
+  listItems() {
+    return [...(this.job?.pending ?? []), ...this.nextBatch];
+  }
+
+  // /quitar: quita el elemento por referencia, no por posición, para que un cambio del lote entre
+  // /lote y /quitar no se lleve otro. false si ya no está (ya quitado, o Claude ya lo tiene).
+  removeItem(item) {
+    for (const list of [this.job?.pending, this.nextBatch]) {
+      const i = list?.indexOf(item) ?? -1;
+      if (i < 0 || !item) continue;
+      list.splice(i, 1);
+      try {
+        this.save();
+      } catch (e) {
+        list.splice(i, 0, item);
+        throw e;
+      }
+      return true;
+    }
+    return false;
+  }
+
   takePending() {
     this.#require();
     const items = this.job.pending;
