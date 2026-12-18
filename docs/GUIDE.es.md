@@ -388,11 +388,6 @@ Bot:
     → Permitido en este trabajo: wp post list
 ```
 
-Si llega otra petición mientras una sigue sin responder (Claude lanza varias órdenes a la vez),
-entra en el mismo mensaje: «Permisos (2):» con la lista numerada y los botones **Permitir todo**,
-**Denegar todo** y **Uno a uno**. «Uno a uno» manda cada petición pendiente en su propio mensaje,
-con sus botones de siempre. El plazo de espera corre para cada petición por separado.
-
 Cuando Claude termina, el bot envía el fichero del informe y un resumen:
 
 ```

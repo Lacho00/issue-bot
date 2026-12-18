@@ -571,15 +571,12 @@ bot.callbackQuery(/^approve(?::.*)?$/, async (ctx) => {
 });
 
 bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
   const [, id, choice] = ctx.match;
-  permPrompts.answer(id, choice);
-});
-
-bot.callbackQuery(/^permg:(.+):(allow|deny|split)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
-  const [, gid, choice] = ctx.match;
-  permPrompts.answerGroup(gid, choice);
+  if (permPrompts.answer(id, choice)) return ctx.answerCallbackQuery();
+  // Ya resuelta (o de antes de un reinicio): si la edición del resultado no llegó a Telegram, el
+  // mensaje conserva sus botones. Se quitan y se avisa, en vez de ignorar el clic.
+  await ctx.answerCallbackQuery({ text: t('permStale') });
+  return ctx.editMessageReplyMarkup().catch(() => {});
 });
 
 // --- Permisos ---------------------------------------------------------------
@@ -596,7 +593,7 @@ async function onPermission({ tool_name, input }) {
   return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label, context: { sessionId: store.job?.sessionId } });
 }
 
-// Peticiones que llegan juntas comparten mensaje («Permitir todo»); ver perm-prompts.js.
+// Un mensaje por petición, con sus botones; ver perm-prompts.js.
 const permPrompts = createPermissionPrompts({
   send: (text, markup) => say(text, markup ? { reply_markup: markup } : {}),
   // Sin botones se manda un teclado vacío explícito para que Telegram quite el anterior.
