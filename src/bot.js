@@ -21,6 +21,7 @@ import { batchItemLine, batchListText, createBatchTimer, isBatchClose } from './
 import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
+import { createOutageTracker, outageTransformer } from './outage.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
 import { commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
 import { createPermissionPrompts } from './perm-prompts.js';
@@ -931,6 +932,15 @@ process.on('SIGUSR2', () => {
 
 bot.catch((err) => console.error('Error del bot:', redact(err.error?.stack ?? err.error ?? err)));
 
+// Fallos de getUpdates: una línea por fallo en vez de la traza del runner (silent), y aviso por
+// Telegram al volver si la caída duró NETWORK_NOTICE_MS o más.
+const NETWORK_NOTICE_MS = 5 * 60_000;
+const outage = createOutageTracker({
+  noticeMs: NETWORK_NOTICE_MS,
+  notify: ({ from, to, minutes, long }) => say(t(long ? 'networkBackLong' : 'networkBack', { from, to, minutes })),
+});
+bot.api.config.use(outageTransformer(outage));
+
 await startBridge(cfg.socketPath, onPermission);
 
 const restartHint = (phase) => t(['collecting', 'plan', 'implement', 'reported'].includes(phase) ? `hint_${phase}` : 'hint_default');
@@ -984,7 +994,7 @@ void (async () => {
     console.error('getMe rechazado por Telegram, no reintento:', err?.message ?? err);
     process.exit(1);
   }
-  runner = run(bot);
+  runner = run(bot, { runner: { silent: true } });
   // Con esto deploy-apply.sh da por terminado el periodo de vigilancia sin agotarlo.
   writeFileSync(POLLING_FILE, `${process.pid}\n`);
   console.log('issue-bot escuchando');
