@@ -224,3 +224,56 @@ test('setCommitStatus y setEditingCommit se guardan en state.json', () => {
   assert.equal(again.job.commitStatus, ' M a.txt');
   assert.equal(again.job.editingCommit, true);
 });
+
+test('los permisos «en este trabajo» se guardan en state.json y sobreviven a un reinicio', () => {
+  const f = file();
+  const st = new Store(f);
+  st.open(base);
+  assert.equal(st.hasGrants(['Bash:wp post list']), false);
+  st.addGrants(['Bash:wp post list', 'edit:/x']);
+  st.addGrants(['Bash:wp post list']);
+  const again = new Store(f);
+  again.load();
+  assert.deepEqual(again.job.grants, ['Bash:wp post list', 'edit:/x']);
+  assert.equal(again.hasGrants(['Bash:wp post list', 'edit:/x']), true);
+  assert.equal(again.hasGrants(['Bash:wp post list', 'Bash:otra']), false);
+});
+
+test('hasGrants es false sin trabajo, sin claves o con un trabajo antiguo sin grants', () => {
+  const f = file();
+  const st = new Store(f);
+  assert.equal(st.hasGrants(['a']), false);
+  writeFileSync(f, JSON.stringify({ job: { ...base, phase: 'implement', pending: [] }, nextBatch: [] }));
+  st.load();
+  assert.equal(st.hasGrants(['a']), false);
+  assert.equal(st.hasGrants(null), false);
+  assert.equal(st.hasGrants([]), false);
+  st.addGrants(['a']);
+  assert.equal(st.hasGrants(['a']), true);
+});
+
+test('cerrar el trabajo borra sus permisos', () => {
+  const st = new Store(file());
+  st.open(base);
+  st.addGrants(['a']);
+  st.close();
+  st.open(base);
+  assert.equal(st.hasGrants(['a']), false);
+});
+
+test('hasGrants ignora un grants que no es un array', () => {
+  const f = file();
+  writeFileSync(f, JSON.stringify({ job: { ...base, phase: 'implement', pending: [], grants: 'Bash:wp post list --x' }, nextBatch: [] }));
+  const st = new Store(f);
+  st.load();
+  assert.equal(st.hasGrants(['Bash:wp post list']), false);
+  st.addGrants(['a']);
+  assert.deepEqual(st.job.grants, ['a']);
+});
+
+test('si guardar falla, addGrants no deja el permiso en memoria', () => {
+  const st = new Store(path.join(file(), 'no-existe', 'state.json'));
+  st.job = { ...base, phase: 'implement', pending: [] };
+  assert.throws(() => st.addGrants(['a']));
+  assert.equal(st.hasGrants(['a']), false);
+});

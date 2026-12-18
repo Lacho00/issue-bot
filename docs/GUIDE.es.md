@@ -588,8 +588,8 @@ esté en la lista permitida: `chromium`, `chromium-browser`, `google-chrome`,
 **Los botones de permiso dejan de funcionar.** Una petición de permiso espera 30 minutos. Pasado
 ese tiempo se deniega y el mensaje dice «Denegado por tiempo». Un turno se corta a los 45
 minutos. Los dos límites están en `src/config.js` (`permissionTimeoutMs`, `turnTimeoutMs`).
-Un reinicio también borra las peticiones pendientes y la memoria de «permitir en este
-trabajo». Escribe `sigue`, y Claude vuelve a preguntar.
+Un reinicio también borra las peticiones pendientes (los permisos «en este trabajo» se
+conservan). Escribe `sigue`, y Claude vuelve a preguntar.
 
 **El bot se niega a arrancar el turno: `disableAllHooks` o `sandbox`.** El bot aplica su política
 con un hook y define él mismo el sandbox. Si los settings del sitio, los del usuario o los

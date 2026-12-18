@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto';
 // siempre, con su botón «en este trabajo». El plazo corre para cada petición por separado.
 //
 // send(text, reply_markup) → { message_id }, edit(message_id, text, reply_markup): Telegram.
-// onAlways(keys): el dueño pulsó «Permitir … en este trabajo».
+// onAlways(keys, context): el dueño pulsó «Permitir … en este trabajo». Si lanza, la petición se
+// permite igual, sin recordarla.
 //
 // «Permitir todo» solo actúa sobre lo que el dueño ha visto: las peticiones del último texto que
 // Telegram aceptó (g.shown). Nada se recorta: una petición larga o multilínea va siempre sola, y un grupo
@@ -121,9 +122,10 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
   const deny = () => ({ behavior: 'deny', message: t('permDeniedByOwner') });
 
   return {
-    ask({ request, keys, label }) {
+    // context viaja tal cual a onAlways (el bot pasa el trabajo de la petición).
+    ask({ request, keys, label, context }) {
       return new Promise((resolve) => {
-        const e = { id: randomUUID(), request, keys, label, resolve, outcome: null };
+        const e = { id: randomUUID(), request, keys, label, context, resolve, outcome: null };
         entries.set(e.id, e);
         e.timer = setTimeout(() => settle(e, { behavior: 'deny', message: t('permTimeout') }, t('permTimeoutOutcome')), timeoutMs);
         // El plazo no mantiene vivo el proceso: el bot ya vive por el sondeo de Telegram.
@@ -152,8 +154,16 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
       const e = entries.get(id);
       if (!e) return false;
       if (choice === 'always') {
-        if (e.keys) onAlways(e.keys);
-        return settle(e, allow(), e.keys ? t('permAlways', { label: e.label }) : t('permAllowed'));
+        let remembered = false;
+        if (e.keys) {
+          try {
+            onAlways(e.keys, e.context);
+            remembered = true;
+          } catch {
+            // No se pudo recordar: esta petición se permite igual, sin decir que queda recordada.
+          }
+        }
+        return settle(e, allow(), remembered ? t('permAlways', { label: e.label }) : t('permAllowed'));
       }
       if (choice === 'deny') return settle(e, deny(), t('permDenied'));
       return settle(e, allow(), t('permAllowed'));

@@ -578,7 +578,7 @@ and is in the allowed list: `chromium`, `chromium-browser`, `google-chrome`,
 **Permission buttons stop working.** A permission request waits 30 minutes. After that it is
 denied and the message reads "Denied (timed out)". A turn is cut after 45 minutes. Both limits are
 in `src/config.js` (`permissionTimeoutMs`, `turnTimeoutMs`). A restart also drops pending
-requests and the "allow for this job" memory. Write `continue`, and Claude asks again.
+requests (the "allow for this job" grants are kept). Write `continue`, and Claude asks again.
 
 **The bot refuses to start the turn: `disableAllHooks` or `sandbox`.** The bot enforces its policy
 with a hook and defines the sandbox itself. If the site's settings, your user settings or managed

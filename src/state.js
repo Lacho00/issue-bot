@@ -164,6 +164,28 @@ export class Store {
     return `qa-${String(this.job.imageCount).padStart(2, '0')}.${ext}`;
   }
 
+  // Permisos del botón «Permitir … en este trabajo». Viven con el trabajo: un despliegue o un
+  // reinicio los conserva, y cerrar el trabajo los borra.
+  addGrants(keys) {
+    this.#require();
+    const before = this.job.grants;
+    this.job.grants = [...new Set([...(Array.isArray(before) ? before : []), ...keys])];
+    try {
+      this.save();
+    } catch (e) {
+      // Sin guardar no vale: un permiso solo en memoria se perdería en el próximo reinicio.
+      this.job.grants = before;
+      throw e;
+    }
+  }
+
+  hasGrants(keys) {
+    if (!this.job || !keys?.length) return false;
+    // Solo un array: un texto haría que includes() aceptara subcadenas.
+    const grants = Array.isArray(this.job.grants) ? this.job.grants : [];
+    return keys.every((k) => grants.includes(k));
+  }
+
   close() {
     this.job = null;
     this.save();

@@ -74,8 +74,6 @@ if (store.recovered) console.error(`state.json ilegible: apartado en ${store.rec
 
 let busy = false;
 let killCurrent = null;
-// Permisos del botón «Permitir en este trabajo». Viven en memoria hasta cerrar el trabajo.
-const grants = new Set();
 // Lote de mensajes: se cierra solo tras cfg.batchIdleMs sin mensajes nuevos (equivale a /plan).
 const batch = createBatchTimer(cfg.batchIdleMs, () => closeBatch());
 // Acuse de recibo: uno solo por ráfaga, cuando pasan ACK_MS sin mensajes nuevos.
@@ -286,7 +284,6 @@ async function openJob(name, reason = '', before = '') {
 
 function closeJob() {
   batch.cancel();
-  grants.clear();
   conflict = null;
   store.close();
 }
@@ -557,9 +554,10 @@ async function onPermission({ tool_name, input }) {
   if (!busy) return { behavior: 'deny', message: t('permNoTurn') };
   if (decision.action === 'allow') return { behavior: 'allow' };
   const keys = grantKeys(tool_name, input);
-  if (keys?.every((k) => grants.has(k))) return { behavior: 'allow' };
+  // Guardados en state.json: sobreviven a un despliegue o un reinicio, no al cierre del trabajo.
+  if (store.hasGrants(keys)) return { behavior: 'allow' };
   const label = keys ? keys[0].replace(/^(?:Bash|edit):/, '') : '';
-  return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label });
+  return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label, context: { sessionId: store.job?.sessionId } });
 }
 
 // Peticiones que llegan juntas comparten mensaje («Permitir todo»); ver perm-prompts.js.
@@ -569,7 +567,16 @@ const permPrompts = createPermissionPrompts({
   edit: (id, text, markup) => bot.api.editMessageText(chat(), id, text, { reply_markup: markup ?? { inline_keyboard: [] } }),
   t,
   timeoutMs: cfg.permissionTimeoutMs,
-  onAlways: (keys) => { for (const k of keys) grants.add(k); },
+  // Solo en el trabajo que hizo la petición: un clic tardío nunca da permisos a otro trabajo.
+  onAlways: (keys, context) => {
+    if (!store.job || store.job.sessionId !== context?.sessionId) throw new Error('el trabajo ya no es el mismo');
+    try {
+      store.addGrants(keys);
+    } catch (e) {
+      console.error('No pude guardar el permiso del trabajo:', e?.message ?? e);
+      throw e;
+    }
+  },
 });
 
 // --- Turnos -----------------------------------------------------------------

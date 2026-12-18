@@ -285,3 +285,16 @@ test('un retorno de carro o un separador de línea Unicode también van solos', 
   await tick();
   assert.equal(chat.messages.length, 3);
 });
+
+test('onAlways recibe el contexto de la petición, y un fallo suyo no deja la petición colgada', async () => {
+  const chat = fakeChat();
+  const seen = [];
+  const prompts = createPermissionPrompts({ send: chat.send, edit: chat.edit, t, timeoutMs: 60_000, onAlways: (keys, context) => { seen.push([keys, context]); throw new Error('disco lleno'); } });
+  const p = prompts.ask({ request: 'Bash: uno', keys: ['Bash:uno'], label: 'uno', context: { sessionId: 's1' } });
+  await tick();
+  prompts.answer(idOf(chat.messages[0]), 'always');
+  assert.deepEqual(seen, [[['Bash:uno'], { sessionId: 's1' }]]);
+  assert.deepEqual(await p, { behavior: 'allow' });
+  await tick();
+  assert.match(chat.messages[0].text, /→ Permitido$/);
+});

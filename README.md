@@ -134,7 +134,7 @@ allow commands on their own, the bot enforces its policy with a `PreToolUse` hoo
 
 If the site, user or managed settings set `disableAllHooks` or any `sandbox` key, the bot refuses
 to start the turn. Anything no list covers is asked with **Permitir** and **Denegar** (allow, deny)
-buttons, plus **Permitir … en este trabajo** (allow in this job) for single commands, remembered in memory until the job closes. It is not
+buttons, plus **Permitir … en este trabajo** (allow in this job) for single commands, saved with the job in `state.json` (kept across deploys and restarts) until the job closes. It is not
 offered for `chromium` or for `wp eval`, `shell`, `db`, `envsync` or `--exec`. `wp eval-file` has it,
 but only for that full command; it stays allowed if the file changes later. A single `SELECT` in
 `wp db query` and the `wp envsync` reads (`status`, `diff`, `env excludes`) do not ask. Denials always win.
