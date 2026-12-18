@@ -118,3 +118,12 @@ test('turnPrompt: instrucciones de la fase y después los mensajes del dueño', 
   assert.match(plan, /^PHASE: PLAN/);
   assert.ok(plan.endsWith('Plan aprobado.'));
 });
+
+// El modo plan de Claude Code pide escribir el plan en ~/.claude/plans/; el hook lo bloquea.
+test('plan: el plan va en la respuesta, no en ~/.claude/plans, en ambos idiomas', () => {
+  for (const lang of ['es', 'en']) {
+    const p = turnPrompt([], { ...ctx, phase: 'plan', lang });
+    assert.match(p, /~\/\.claude\/plans/, lang);
+    assert.doesNotMatch(turnPrompt([], { ...ctx, phase: 'implement', lang }), /\.claude\/plans/, lang);
+  }
+});
