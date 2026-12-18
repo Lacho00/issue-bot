@@ -57,14 +57,19 @@ test('removeList: usa la lista del último /lote mientras le quede algún elemen
   const a = { type: 'text', text: 'a' };
   const b = { type: 'text', text: 'b' };
   const c = { type: 'text', text: 'c' };
-  assert.equal(removeList(null, [a, b]).length, 2);
-  assert.deepEqual(removeList([a, null, b], [b, c]), [a, null, b]);
+  const current = [a, b];
+  assert.equal(removeList(null, current), current);
+  const listed = [a, null, b];
+  assert.equal(removeList(listed, [b, c]), listed);
 });
 
 test('removeList: si ningún elemento del último /lote sigue en el lote, numera sobre el lote actual', () => {
   const a = { type: 'text', text: 'a' };
   const b = { type: 'text', text: 'b' };
   const c = { type: 'text', text: 'c' };
-  assert.deepEqual(removeList([a, null], [b, c]), [b, c]);
-  assert.deepEqual(removeList([null], [c]), [c]);
+  const current = [b, c];
+  assert.equal(removeList([a, null], current), current);
+  assert.equal(removeList([null], current), current);
+  // Un elemento igual pero que no es el mismo objeto no cuenta como vivo: removeItem quita por referencia.
+  assert.equal(removeList([{ ...b }], current), current);
 });
