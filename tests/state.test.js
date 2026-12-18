@@ -260,3 +260,20 @@ test('cerrar el trabajo borra sus permisos', () => {
   st.open(base);
   assert.equal(st.hasGrants(['a']), false);
 });
+
+test('hasGrants ignora un grants que no es un array', () => {
+  const f = file();
+  writeFileSync(f, JSON.stringify({ job: { ...base, phase: 'implement', pending: [], grants: 'Bash:wp post list --x' }, nextBatch: [] }));
+  const st = new Store(f);
+  st.load();
+  assert.equal(st.hasGrants(['Bash:wp post list']), false);
+  st.addGrants(['a']);
+  assert.deepEqual(st.job.grants, ['a']);
+});
+
+test('si guardar falla, addGrants no deja el permiso en memoria', () => {
+  const st = new Store(path.join(file(), 'no-existe', 'state.json'));
+  st.job = { ...base, phase: 'implement', pending: [] };
+  assert.throws(() => st.addGrants(['a']));
+  assert.equal(st.hasGrants(['a']), false);
+});

@@ -557,7 +557,7 @@ async function onPermission({ tool_name, input }) {
   // Guardados en state.json: sobreviven a un despliegue o un reinicio, no al cierre del trabajo.
   if (store.hasGrants(keys)) return { behavior: 'allow' };
   const label = keys ? keys[0].replace(/^(?:Bash|edit):/, '') : '';
-  return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label });
+  return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label, context: { sessionId: store.job?.sessionId } });
 }
 
 // Peticiones que llegan juntas comparten mensaje («Permitir todo»); ver perm-prompts.js.
@@ -567,8 +567,16 @@ const permPrompts = createPermissionPrompts({
   edit: (id, text, markup) => bot.api.editMessageText(chat(), id, text, { reply_markup: markup ?? { inline_keyboard: [] } }),
   t,
   timeoutMs: cfg.permissionTimeoutMs,
-  // Un clic en un mensaje de un trabajo ya cerrado no tiene dónde guardarse.
-  onAlways: (keys) => { if (store.job) store.addGrants(keys); },
+  // Solo en el trabajo que hizo la petición: un clic tardío nunca da permisos a otro trabajo.
+  onAlways: (keys, context) => {
+    if (!store.job || store.job.sessionId !== context?.sessionId) throw new Error('el trabajo ya no es el mismo');
+    try {
+      store.addGrants(keys);
+    } catch (e) {
+      console.error('No pude guardar el permiso del trabajo:', e?.message ?? e);
+      throw e;
+    }
+  },
 });
 
 // --- Turnos -----------------------------------------------------------------
