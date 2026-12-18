@@ -155,6 +155,7 @@ const es = {
   reportFile: 'informe-{site}-{date}.html',
   // Arranque y despliegue
   deployed: 'Bot actualizado a {notice}',
+  networkBack: 'Sin conexión con Telegram de {from} a {to} ({minutes} min). Lo que mandaste en ese rato llega ahora.',
   stateCorrupt: 'state.json estaba dañado y arranqué sin trabajo. La copia está en {path}.',
   restarted: 'Bot reiniciado. Trabajo abierto en {site}, fase {phase}. {hint}',
   hint_collecting: 'Sigue mandando issues y termina con /plan. O /cerrar.',
@@ -334,6 +335,7 @@ const en = {
   commitStatusFailed: 'Could not read git status on {site}: {error}',
   reportFile: 'report-{site}-{date}.html',
   deployed: 'Bot updated to {notice}',
+  networkBack: 'No connection to Telegram from {from} to {to} ({minutes} min). Anything you sent in that time arrives now.',
   stateCorrupt: 'state.json was corrupted and I started with no job. The copy is at {path}.',
   restarted: 'Bot restarted. Job open on {site}, phase {phase}. {hint}',
   hint_collecting: 'Keep sending issues and finish with /plan. Or /close.',

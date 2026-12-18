@@ -21,6 +21,7 @@ import { batchItemLine, batchListText, createBatchTimer, isBatchClose } from './
 import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
+import { createOutageTracker } from './outage.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
 import { commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
 import { createPermissionPrompts } from './perm-prompts.js';
@@ -931,6 +932,30 @@ process.on('SIGUSR2', () => {
 
 bot.catch((err) => console.error('Error del bot:', redact(err.error?.stack ?? err.error ?? err)));
 
+// Fallos de getUpdates: una línea por fallo en vez de la traza del runner (silent), y aviso por
+// Telegram al volver si la caída duró NETWORK_NOTICE_MS o más.
+const NETWORK_NOTICE_MS = 5 * 60_000;
+const outage = createOutageTracker({
+  noticeMs: NETWORK_NOTICE_MS,
+  notify: ({ from, to, minutes }) => say(t('networkBack', { from, to, minutes })),
+});
+bot.api.config.use(async (prev, method, payload, signal) => {
+  if (method !== 'getUpdates') return prev(method, payload, signal);
+  let res;
+  try {
+    res = await prev(method, payload, signal);
+  } catch (err) {
+    // Parar el runner aborta el sondeo en curso: eso no es una caída.
+    if (!signal?.aborted) outage.failure(err);
+    throw err;
+  }
+  outage.success();
+  // Con el runner en silencio, un rechazo de la API (409: otro proceso con el mismo token) no se
+  // vería en el journal.
+  if (!res.ok) console.error(`getUpdates rechazado: ${res.error_code} ${res.description}`);
+  return res;
+});
+
 await startBridge(cfg.socketPath, onPermission);
 
 const restartHint = (phase) => t(['collecting', 'plan', 'implement', 'reported'].includes(phase) ? `hint_${phase}` : 'hint_default');
@@ -984,7 +1009,7 @@ void (async () => {
     console.error('getMe rechazado por Telegram, no reintento:', err?.message ?? err);
     process.exit(1);
   }
-  runner = run(bot);
+  runner = run(bot, { runner: { silent: true } });
   // Con esto deploy-apply.sh da por terminado el periodo de vigilancia sin agotarlo.
   writeFileSync(POLLING_FILE, `${process.pid}\n`);
   console.log('issue-bot escuchando');
