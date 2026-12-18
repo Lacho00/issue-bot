@@ -353,7 +353,7 @@ async function receive(ctx, items, { forwarded, hosts = [] }) {
     }
     return;
   }
-  if (busy) return ctx.reply(t('noted'));
+  if (busy || gitRunning) return ctx.reply(t('noted'));
   if (store.job.phase === 'reported') store.startPlan();
   return runTurn();
 }
@@ -582,7 +582,8 @@ async function onPermission({ tool_name, input }) {
 
 async function runTurn() {
   const job = store.job;
-  if (!job || busy) return;
+  // Un commit o push del bot en curso: el turno espera a que termine (resumeAfterGit).
+  if (!job || busy || gitRunning) return;
   // Con un despliegue pendiente no se abre otro turno: lo pendiente queda en state.json.
   if (draining) return setImmediate(exitIfIdle);
   // Sin el hook PreToolUse los allow del sitio saltarían la política del bot: no se arranca.
@@ -768,9 +769,13 @@ bot.callbackQuery(/^commit:([0-9a-f]{8}:\d+):(go|edit|skip)$/, async (ctx) => {
   try {
     done = await commitAll(sitePath, message);
   } catch (e) {
-    return say(t('commitFailed', { error: redact(e.message).slice(0, 3000) }));
+    await say(t('commitFailed', { error: redact(e.message).slice(0, 3000) }));
+    // Los botones vuelven para reintentar tras arreglar el hook, el lock o la identidad de git.
+    if (commitValid(key)) return offerCommit();
+    return;
   } finally {
     gitRunning = false;
+    resumeAfterGit();
   }
   await say(t('commitDone', { hash: done.hash, branch: done.branch, message }));
   const up = await upstreamOf(sitePath);
@@ -783,19 +788,32 @@ bot.callbackQuery(/^push:([0-9a-f]{8}:\d+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   await ctx.editMessageReplyMarkup().catch(() => {});
   if (!commitValid(ctx.match[1]) || gitRunning) return say(t('staleQuestion'));
+  const key = ctx.match[1];
   const { sitePath } = store.job;
   gitRunning = true;
+  let up;
   try {
-    const up = await upstreamOf(sitePath);
+    up = await upstreamOf(sitePath);
     if (!up) return say(t('pushNoUpstream', { branch: await currentBranchOrDash(sitePath) }));
     await pushBranch(sitePath);
     return say(t('pushDone', up));
   } catch (e) {
-    return say(t('pushFailed', { error: redact(e.message).slice(0, 3000) }));
+    // El botón vuelve para reintentar (red caída, push rechazado).
+    const retry = up && commitValid(key) ? { reply_markup: new InlineKeyboard().text(t('btnPush', up), `push:${key}`) } : {};
+    return say(t('pushFailed', { error: redact(e.message).slice(0, 3000) }), retry);
   } finally {
     gitRunning = false;
+    resumeAfterGit();
   }
 });
+
+// Lo que llegó durante el commit o el push esperaba en la cola: ahora arranca su turno.
+function resumeAfterGit() {
+  const job = store.job;
+  if (busy || !job?.pending.length || job.phase === 'collecting') return;
+  if (job.phase === 'reported') store.startPlan();
+  setImmediate(runTurn);
+}
 
 // --- Despliegue -------------------------------------------------------------
 
