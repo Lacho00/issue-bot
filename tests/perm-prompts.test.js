@@ -142,7 +142,8 @@ function fakeCtx(id, choice) {
     calls,
     match: [`perm:${id}:${choice}`, id, choice],
     answerCallbackQuery: async (o) => { calls.push(['answer', o]); },
-    editMessageReplyMarkup: async () => { calls.push(['clearButtons']); },
+    // Sin argumentos, grammY manda un teclado vacío: Telegram quita los botones.
+    editMessageReplyMarkup: async (...args) => { calls.push(['clearButtons', ...args]); },
   };
 }
 
