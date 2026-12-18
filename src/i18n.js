@@ -156,6 +156,7 @@ const es = {
   // Arranque y despliegue
   deployed: 'Bot actualizado a {notice}',
   networkBack: 'Sin conexión con Telegram de {from} a {to} ({minutes} min). Lo que mandaste en ese rato llega ahora.',
+  networkBackLong: 'Sin conexión con Telegram de {from} a {to} ({minutes} min). Telegram guarda los mensajes 24 h: los más antiguos se pueden haber perdido.',
   stateCorrupt: 'state.json estaba dañado y arranqué sin trabajo. La copia está en {path}.',
   restarted: 'Bot reiniciado. Trabajo abierto en {site}, fase {phase}. {hint}',
   hint_collecting: 'Sigue mandando issues y termina con /plan. O /cerrar.',
@@ -336,6 +337,7 @@ const en = {
   reportFile: 'report-{site}-{date}.html',
   deployed: 'Bot updated to {notice}',
   networkBack: 'No connection to Telegram from {from} to {to} ({minutes} min). Anything you sent in that time arrives now.',
+  networkBackLong: 'No connection to Telegram from {from} to {to} ({minutes} min). Telegram keeps messages for 24 h: older ones may be lost.',
   stateCorrupt: 'state.json was corrupted and I started with no job. The copy is at {path}.',
   restarted: 'Bot restarted. Job open on {site}, phase {phase}. {hint}',
   hint_collecting: 'Keep sending issues and finish with /plan. Or /close.',

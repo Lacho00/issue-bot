@@ -21,7 +21,7 @@ import { batchItemLine, batchListText, createBatchTimer, isBatchClose } from './
 import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
-import { createOutageTracker } from './outage.js';
+import { createOutageTracker, outageTransformer } from './outage.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
 import { commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
 import { createPermissionPrompts } from './perm-prompts.js';
@@ -937,24 +937,9 @@ bot.catch((err) => console.error('Error del bot:', redact(err.error?.stack ?? er
 const NETWORK_NOTICE_MS = 5 * 60_000;
 const outage = createOutageTracker({
   noticeMs: NETWORK_NOTICE_MS,
-  notify: ({ from, to, minutes }) => say(t('networkBack', { from, to, minutes })),
+  notify: ({ from, to, minutes, long }) => say(t(long ? 'networkBackLong' : 'networkBack', { from, to, minutes })),
 });
-bot.api.config.use(async (prev, method, payload, signal) => {
-  if (method !== 'getUpdates') return prev(method, payload, signal);
-  let res;
-  try {
-    res = await prev(method, payload, signal);
-  } catch (err) {
-    // Parar el runner aborta el sondeo en curso: eso no es una caída.
-    if (!signal?.aborted) outage.failure(err);
-    throw err;
-  }
-  // Con el runner en silencio, un rechazo de la API (409: otro proceso con el mismo token) no se
-  // vería en el journal. Un ok:false (502 de un proxy, 429) no cuenta como conexión recuperada.
-  if (res.ok) outage.success();
-  else console.error(`getUpdates rechazado: ${res.error_code} ${res.description}`);
-  return res;
-});
+bot.api.config.use(outageTransformer(outage));
 
 await startBridge(cfg.socketPath, onPermission);
 
