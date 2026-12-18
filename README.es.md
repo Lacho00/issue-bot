@@ -166,7 +166,8 @@ No aparece para `chromium` ni para `wp eval`, `shell`, `db`, `envsync` o con `--
 sí lo tiene, pero solo recuerda ese comando completo; si el fichero cambia después, sigue permitido.
 Un único `SELECT` en `wp db query` y las consultas de `wp envsync` (`status`, `diff`,
 `env excludes`) no preguntan. Las prohibiciones siguen mandando. El
-recuerdo vive en memoria, así que un despliegue o un reinicio lo borra.
+recuerdo se guarda en `state.json` con el trabajo: sobrevive a un despliegue o un reinicio y se borra al
+cerrar el trabajo.
 
 ## Grupo
 

@@ -164,6 +164,22 @@ export class Store {
     return `qa-${String(this.job.imageCount).padStart(2, '0')}.${ext}`;
   }
 
+  // Permisos del botón «Permitir … en este trabajo». Viven con el trabajo: un despliegue o un
+  // reinicio los conserva, y cerrar el trabajo los borra.
+  addGrants(keys) {
+    this.#require();
+    const grants = new Set(this.job.grants ?? []);
+    for (const k of keys) grants.add(k);
+    this.job.grants = [...grants];
+    this.save();
+  }
+
+  hasGrants(keys) {
+    if (!this.job || !keys?.length) return false;
+    const grants = this.job.grants ?? [];
+    return keys.every((k) => grants.includes(k));
+  }
+
   close() {
     this.job = null;
     this.save();
