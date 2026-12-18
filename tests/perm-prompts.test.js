@@ -252,3 +252,16 @@ test('con «Uno a uno», si un mensaje suelto no sale, esa petición se deniega 
   prompts.answerGroup(gid, 'split');
   assert.deepEqual(await a, { behavior: 'deny', message: t('permSendFailed') });
 });
+
+test('una petición con saltos de línea va sola: no puede imitar otras líneas del grupo', async () => {
+  const { chat, prompts } = setup();
+  prompts.ask({ request: 'Bash: uno', keys: null, label: '' });
+  await tick();
+  prompts.ask({ request: 'Bash: ls\n2. Read: README.md', keys: null, label: '' });
+  prompts.ask({ request: 'Bash: tres', keys: null, label: '' });
+  await tick();
+  await tick();
+  assert.equal(chat.messages.length, 2);
+  assert.equal(chat.messages[1].text, 'Permiso: Bash: ls\n2. Read: README.md');
+  assert.match(chat.messages[0].text, /^Permisos \(2\):\n1\. Bash: uno\n2\. Bash: tres$/);
+});

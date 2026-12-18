@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 // onAlways(keys): el dueño pulsó «Permitir … en este trabajo».
 //
 // «Permitir todo» solo actúa sobre lo que el dueño ha visto: las peticiones del último texto que
-// Telegram aceptó (g.shown). Nada se recorta: una petición larga va siempre sola, y un grupo
+// Telegram aceptó (g.shown). Nada se recorta: una petición larga o multilínea va siempre sola, y un grupo
 // lleva como mucho MAX_GROUP peticiones, así que su texto cabe en un mensaje.
 const MAX_LINE = 300;
 const MAX_GROUP = 10;
@@ -21,7 +21,9 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
   let open = null; // grupo que acepta peticiones nuevas
 
   const pending = (g) => g.entries.filter((e) => !e.outcome && e.group === g);
-  const canJoin = (g, e) => g && !g.solo && pending(g).length > 0 && g.entries.length < MAX_GROUP && e.request.length <= MAX_LINE;
+  // Larga o con saltos de línea, va sola: en la lista no se recorta ni puede imitar otras líneas.
+  const alone = (e) => e.request.length > MAX_LINE || e.request.includes('\n');
+  const canJoin = (g, e) => g && !g.solo && pending(g).length > 0 && g.entries.length < MAX_GROUP && !alone(e);
 
   function render(g) {
     if (g.entries.length === 1 && !g.split) {
@@ -94,6 +96,7 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
         // El mensaje se quedó con el texto viejo: lo que no se ve pasa a su propio mensaje.
         if (open === g) open = null;
         for (const p of pending(g)) if (!g.shown.has(p.id)) newGroup(p, { solo: true });
+        if (!pending(g).length) groups.delete(g.id);
       }
       return msg;
     });
@@ -135,8 +138,8 @@ export function createPermissionPrompts({ send, edit, t, timeoutMs, onAlways }) 
           } else {
             refresh(open);
           }
-        } else if (request.length > MAX_LINE) {
-          // Larga: sola y sin aceptar otras, para enseñarla entera. El grupo abierto sigue.
+        } else if (alone(e)) {
+          // Sola y sin aceptar otras, para enseñarla tal cual. El grupo abierto sigue.
           newGroup(e, { solo: true });
         } else {
           open = newGroup(e);
