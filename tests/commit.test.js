@@ -151,3 +151,25 @@ test('.playwright-mcp/ queda fuera también si el sitio es una subcarpeta del re
   await commitAll(site, 'raiz');
   assert.equal(git(dir, 'show', '--name-only', '--format=', 'HEAD'), 'raiz.txt');
 });
+
+test('commitAll deja fuera .playwright-mcp/ aunque ya estuviera preparado en el índice', async () => {
+  const dir = repo();
+  mkdirSync(path.join(dir, '.playwright-mcp'));
+  writeFileSync(path.join(dir, '.playwright-mcp', 'page.yml'), 'x\n');
+  git(dir, 'add', '.playwright-mcp');
+  writeFileSync(path.join(dir, 'b.txt'), 'b\n');
+  assert.equal(await repoStatus(dir), '?? b.txt');
+  await commitAll(dir, 'b');
+  assert.equal(git(dir, 'show', '--name-only', '--format=', 'HEAD'), 'b.txt');
+});
+
+test('los pathspecs funcionan aunque el entorno tenga GIT_LITERAL_PATHSPECS=1', async () => {
+  const dir = repo();
+  writeFileSync(path.join(dir, 'b.txt'), 'b\n');
+  process.env.GIT_LITERAL_PATHSPECS = '1';
+  try {
+    assert.equal(await repoStatus(dir), '?? b.txt');
+  } finally {
+    delete process.env.GIT_LITERAL_PATHSPECS;
+  }
+});

@@ -3,19 +3,26 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 
-// Git sin terminal: un remoto que pida credenciales falla en vez de quedarse esperando.
-const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' };
+// Git sin terminal: un remoto que pida credenciales falla en vez de quedarse esperando. Sin
+// GIT_LITERAL_PATHSPECS, que haría tomar ':(exclude)…' por un nombre de fichero.
+const env = () => {
+  const { GIT_LITERAL_PATHSPECS, ...rest } = process.env;
+  return { ...rest, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' };
+};
 const MAX_MESSAGE = 200;
 // Todo el repo menos los artefactos del navegador de Claude (mcp__playwright), que deja en la
 // carpeta del sitio: status y add usan el mismo pathspec, así la oferta enseña lo que se commitea.
+// commit también lo usa: así no entra nada de esa carpeta que ya estuviera en el índice.
 const PATHS = ['--', ':/', ':(exclude).playwright-mcp'];
+// Mismo status para el aviso de repo sucio al abrir un trabajo (bot.js, síncrono).
+export const STATUS_ARGS = ['status', '--short', ...PATHS];
 
 // Asíncrono: un push lento no debe parar el sondeo de Telegram ni el puente de permisos.
 // keepIndent: solo quita los saltos de línea del final (en `status --short` el espacio inicial es
 // una columna: « M» no es «M »).
 async function git(dir, args, { timeout = 60_000, keepIndent = false } = {}) {
   try {
-    const { stdout } = await run('git', ['-C', dir, ...args], { encoding: 'utf8', env: ENV, timeout });
+    const { stdout } = await run('git', ['-C', dir, ...args], { encoding: 'utf8', env: env(), timeout });
     return keepIndent ? stdout.replace(/[\r\n]+$/, '') : stdout.trim();
   } catch (e) {
     // El mensaje de execFile repite el comando; al dueño le sirve lo que dijo git.
@@ -35,7 +42,7 @@ export function commitMessage(report, { site, date }) {
 // (permisos, repo roto) lanza: callarlo haría creer que no hay cambios.
 export async function repoStatus(dir) {
   try {
-    return await git(dir, ['status', '--short', ...PATHS], { keepIndent: true });
+    return await git(dir, STATUS_ARGS, { keepIndent: true });
   } catch (e) {
     if (/not a git repository/i.test(e.message)) return null;
     throw e;
@@ -50,7 +57,7 @@ export async function currentBranch(dir) {
 // el commit.
 export async function commitAll(dir, message) {
   await git(dir, ['add', '-A', ...PATHS]);
-  await git(dir, ['commit', '-m', message]);
+  await git(dir, ['commit', '-m', message, ...PATHS]);
   return { hash: await git(dir, ['rev-parse', '--short', 'HEAD']), branch: await currentBranch(dir) };
 }
 
