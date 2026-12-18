@@ -949,10 +949,10 @@ bot.api.config.use(async (prev, method, payload, signal) => {
     if (!signal?.aborted) outage.failure(err);
     throw err;
   }
-  outage.success();
   // Con el runner en silencio, un rechazo de la API (409: otro proceso con el mismo token) no se
-  // vería en el journal.
-  if (!res.ok) console.error(`getUpdates rechazado: ${res.error_code} ${res.description}`);
+  // vería en el journal. Un ok:false (502 de un proxy, 429) no cuenta como conexión recuperada.
+  if (res.ok) outage.success();
+  else console.error(`getUpdates rechazado: ${res.error_code} ${res.description}`);
   return res;
 });
 
