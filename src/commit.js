@@ -6,6 +6,9 @@ const run = promisify(execFile);
 // Git sin terminal: un remoto que pida credenciales falla en vez de quedarse esperando.
 const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' };
 const MAX_MESSAGE = 200;
+// Todo el repo menos los artefactos del navegador de Claude (mcp__playwright), que deja en la
+// carpeta del sitio: status y add usan el mismo pathspec, así la oferta enseña lo que se commitea.
+const PATHS = ['--', ':/', ':(exclude).playwright-mcp'];
 
 // Asíncrono: un push lento no debe parar el sondeo de Telegram ni el puente de permisos.
 // keepIndent: solo quita los saltos de línea del final (en `status --short` el espacio inicial es
@@ -32,7 +35,7 @@ export function commitMessage(report, { site, date }) {
 // (permisos, repo roto) lanza: callarlo haría creer que no hay cambios.
 export async function repoStatus(dir) {
   try {
-    return await git(dir, ['status', '--short'], { keepIndent: true });
+    return await git(dir, ['status', '--short', ...PATHS], { keepIndent: true });
   } catch (e) {
     if (/not a git repository/i.test(e.message)) return null;
     throw e;
@@ -43,9 +46,10 @@ export async function currentBranch(dir) {
   return git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
 }
 
-// Lo ejecuta el bot, no Claude: añade todo lo que hay en el árbol y hace el commit.
+// Lo ejecuta el bot, no Claude: añade todo lo que hay en el árbol (salvo .playwright-mcp/) y hace
+// el commit.
 export async function commitAll(dir, message) {
-  await git(dir, ['add', '-A']);
+  await git(dir, ['add', '-A', ...PATHS]);
   await git(dir, ['commit', '-m', message]);
   return { hash: await git(dir, ['rev-parse', '--short', 'HEAD']), branch: await currentBranch(dir) };
 }
