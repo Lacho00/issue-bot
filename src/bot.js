@@ -191,6 +191,8 @@ bot.command(COMMANDS.remove, (ctx) => {
     batch.cancel();
     ack.cancel();
   }
+  // La pregunta «Cambiar a Y / Añadir a X» era por lo que había en el lote guardado: sin nada, sobra.
+  if (conflict && !store.nextBatch.length) conflict = null;
   return say(`${t('itemRemoved', { n: arg, item: batchItemLine(item, t) })}\n\n${batchListText(store.job, store.nextBatch, t, { busy })}`);
 });
 
@@ -530,7 +532,7 @@ bot.callbackQuery(/^keep:(.+)$/, async (ctx) => {
   conflict = null;
   const site = store.job.site;
   await addToJob(store.takeNextBatch());
-  if (store.job && !store.job.awaitingDirty) batch.touch();
+  if (store.job?.pending.length && !store.job.awaitingDirty) batch.touch();
   return say(t('addedTo', { site }));
 });
 

@@ -276,6 +276,8 @@ test('si guardar falla, addGrants no deja el permiso en memoria', () => {
   st.job = { ...base, phase: 'implement', pending: [] };
   assert.throws(() => st.addGrants(['a']));
   assert.equal(st.hasGrants(['a']), false);
+});
+
 test('removeItem quita el elemento N contando lo pendiente del trabajo y luego el lote siguiente', () => {
   const f = file();
   const st = new Store(f);
