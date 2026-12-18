@@ -2,18 +2,20 @@ import path from 'node:path';
 
 const ITEM_MAX = 200;
 
-function itemLine(it, t) {
+export function batchItemLine(it, t) {
   if (it.type === 'image') return it.path ? t('itemImageNamed', { name: path.basename(it.path) }) : t('itemImage');
   const line = String(it.text ?? '').replace(/\s+/g, ' ').trim();
   return line.length > ITEM_MAX ? `${line.slice(0, ITEM_MAX - 1)}…` : line;
 }
 
-// Contenido del lote para /lote: lo pendiente del trabajo abierto y lo guardado aparte.
+// Contenido del lote para /lote: lo pendiente del trabajo abierto y lo guardado aparte. La
+// numeración sigue de un bloque al otro, igual que Store.removeItem: /quitar N no es ambiguo.
 export function batchListText(job, nextBatch, t, { busy = false } = {}) {
-  const block = (title, items) => [title, ...items.map((it, i) => `${i + 1}. ${itemLine(it, t)}`)].join('\n');
+  const block = (title, items, from) => [title, ...items.map((it, i) => `${from + i + 1}. ${batchItemLine(it, t)}`)].join('\n');
   const blocks = [];
-  if (job?.pending.length) blocks.push(block(t('batchListJob', { site: job.site, n: job.pending.length }), job.pending));
-  if (nextBatch.length) blocks.push(block(t(job ? 'batchListNext' : 'batchListNoSite', { n: nextBatch.length }), nextBatch));
+  const first = job?.pending.length ?? 0;
+  if (first) blocks.push(block(t('batchListJob', { site: job.site, n: first }), job.pending, 0));
+  if (nextBatch.length) blocks.push(block(t(job ? 'batchListNext' : 'batchListNoSite', { n: nextBatch.length }), nextBatch, first));
   if (blocks.length) return blocks.join('\n\n');
   return t(busy ? 'batchListBusy' : 'batchListEmpty');
 }

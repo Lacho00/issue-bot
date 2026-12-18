@@ -17,7 +17,7 @@ import { systemPrompt, userMessage } from './prompts.js';
 import { buildArgs, startTurn, statusFromEvent } from './runner.js';
 import { startBridge } from './permission-bridge.js';
 import { inlineImages, unembeddedRefs, summaryFromMarkdown, renderReport, renderQaReport, parseQaReport, qaSummary } from './report.js';
-import { batchListText, createBatchTimer, isBatchClose } from './batch.js';
+import { batchItemLine, batchListText, createBatchTimer, isBatchClose } from './batch.js';
 import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
@@ -176,6 +176,23 @@ bot.command(COMMANDS.status, (ctx) => {
 });
 
 bot.command(COMMANDS.list, () => say(batchListText(store.job, store.nextBatch, t, { busy })));
+
+// /quitar N: saca del lote un elemento que no debía estar (un saludo guardado como issue). Solo
+// lo que Claude aún no ha recibido: lo pendiente del trabajo y el lote guardado.
+bot.command(COMMANDS.remove, (ctx) => {
+  const max = (store.job?.pending.length ?? 0) + store.nextBatch.length;
+  if (!max) return ctx.reply(t('removeNothing'));
+  const arg = ctx.match?.trim() ?? '';
+  const item = /^\d+$/.test(arg) ? store.removeItem(Number(arg)) : null;
+  if (!item) return ctx.reply(t('removeUsage', { max }));
+  // Con el lote vacío, el temporizador del lote solo diría «no hay issues».
+  const empty = store.job ? store.job.phase === 'collecting' && !store.job.pending.length : !store.nextBatch.length;
+  if (empty) {
+    batch.cancel();
+    ack.cancel();
+  }
+  return say(`${t('itemRemoved', { n: arg, item: batchItemLine(item, t) })}\n\n${batchListText(store.job, store.nextBatch, t, { busy })}`);
+});
 
 bot.command(COMMANDS.cancel, (ctx) => {
   if (!killCurrent) return ctx.reply(t('noTurn'));

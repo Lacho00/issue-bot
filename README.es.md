@@ -105,7 +105,7 @@ hacer push a `main` (ver `CLAUDE.md`). GitHub Actions pasa los tests en cada PR 
   - un reenvío es un lote nuevo de QA: cierra el trabajo y abre otro para el sitio detectado.
 - Los reenvíos que llegan mientras Claude trabaja, o con un plan sin aprobar, se guardan para el
   siguiente lote («Guardado para el siguiente lote»).
-- Tras cada ráfaga de mensajes el bot confirma cuántos elementos lleva el lote. `/lote` los lista.
+- Tras cada ráfaga de mensajes el bot confirma cuántos elementos lleva el lote. `/lote` los lista y `/quitar N` quita uno.
 - `/estado`, `/cancelar`, `/cerrar`. Sin trabajo abierto, `/cerrar` descarta el lote guardado.
 - Los alias en inglés funcionan también: `/new <sitio>`, `/batch`, `/status`, `/cancel`, `/close`,
   y «that's all» cierra el lote.

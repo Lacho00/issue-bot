@@ -17,7 +17,8 @@ test('una captura sin descargar sale sin nombre', () => {
 
 test('con trabajo abierto, lo guardado aparte sale como lote siguiente', () => {
   const job = { site: 'demo', pending: [text('uno')] };
-  assert.equal(batchListText(job, [text('dos')], t), 'Lote en demo: 1\n1. uno\n\nLote siguiente: 1\n1. dos');
+  // Numeración seguida entre los dos bloques: /quitar N no es ambiguo.
+  assert.equal(batchListText(job, [text('dos')], t), 'Lote en demo: 1\n1. uno\n\nLote siguiente: 1\n2. dos');
 });
 
 test('sin elementos avisa de que el lote está vacío', () => {
@@ -44,4 +45,10 @@ test('con Claude trabajando y sin elementos nuevos, no dice que el lote esté va
   const job = { site: 'demo', pending: [] };
   assert.equal(batchListText(job, [], t, { busy: true }), 'Claude ya está trabajando con el lote. No hay elementos nuevos.');
   assert.equal(batchListText(job, [text('dos')], t, { busy: true }), 'Lote siguiente: 1\n1. dos');
+});
+
+test('/quitar existe en los dos idiomas y sale en la ayuda', () => {
+  assert.deepEqual(COMMANDS.remove, ['quitar', 'remove']);
+  assert.match(t('start'), /\/quitar N/);
+  assert.match(createT('en')('start'), /\/remove N/);
 });

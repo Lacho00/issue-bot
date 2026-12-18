@@ -276,4 +276,28 @@ test('si guardar falla, addGrants no deja el permiso en memoria', () => {
   st.job = { ...base, phase: 'implement', pending: [] };
   assert.throws(() => st.addGrants(['a']));
   assert.equal(st.hasGrants(['a']), false);
+test('removeItem quita el elemento N contando lo pendiente del trabajo y luego el lote siguiente', () => {
+  const f = file();
+  const st = new Store(f);
+  st.open(base);
+  st.addPending({ type: 'text', text: 'Hola' });
+  st.addPending({ type: 'text', text: 'issue 1' });
+  st.addToNextBatch({ type: 'text', text: 'otro sitio' });
+  assert.deepEqual(st.removeItem(1), { type: 'text', text: 'Hola', forwarded: false });
+  assert.deepEqual(st.job.pending.map((it) => it.text), ['issue 1']);
+  assert.deepEqual(st.removeItem(2), { type: 'text', text: 'otro sitio', forwarded: false });
+  assert.deepEqual(st.nextBatch, []);
+  const again = new Store(f);
+  again.load();
+  assert.deepEqual(again.job.pending.map((it) => it.text), ['issue 1']);
+});
+
+test('removeItem sin trabajo usa el lote guardado y devuelve null fuera de rango', () => {
+  const st = new Store(file());
+  st.addToNextBatch({ type: 'text', text: 'a' });
+  assert.equal(st.removeItem(0), null);
+  assert.equal(st.removeItem(2), null);
+  assert.equal(st.removeItem(1.5), null);
+  assert.equal(st.removeItem(1).text, 'a');
+  assert.equal(st.removeItem(1), null);
 });

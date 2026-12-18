@@ -261,8 +261,8 @@ after any change.
 | `BATCH_IDLE_MS` | `120000` | Milliseconds without new messages before the batch closes. Must be a positive integer. |
 | `VHOST_DIR` | `/etc/httpd/conf/extra` | Folder with the Apache vhosts (`httpd-*.conf`) used for site detection. |
 
-Command names work in both languages. English: `/new <site>`, `/batch`, `/status`, `/cancel`,
-`/close`. Spanish: `/nuevo <sitio>`, `/lote`, `/estado`, `/cancelar`, `/cerrar`. `/plan` and `/start` are the same in
+Command names work in both languages. English: `/new <site>`, `/batch`, `/remove N`, `/status`, `/cancel`,
+`/close`. Spanish: `/nuevo <sitio>`, `/lote`, `/quitar N`, `/estado`, `/cancelar`, `/cerrar`. `/plan` and `/start` are the same in
 both. Typing `that's all` (or `eso es todo`) closes the batch, like `/plan`.
 
 ## 5. First run
@@ -451,6 +451,9 @@ Bot:
 Useful at any time:
 
 - `/batch` lists the items in the batch: the texts and the name of each screenshot.
+- `/remove N` removes item N from that list (for example a greeting that is not an issue). It
+  only works for what Claude has not received yet. Numbering runs on from the job's batch to the
+  next batch.
 - `/status` shows the site, phase, round, pending items and the job folder.
 - `/cancel` stops the running Claude turn. Write `continue`, to resume it.
 - Forwarding messages from another site while a batch is open asks whether to switch to that site

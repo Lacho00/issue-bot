@@ -7,13 +7,14 @@ export const COMMANDS = {
   new: ['nuevo', 'new'],
   status: ['estado', 'status'],
   list: ['lote', 'batch'],
+  remove: ['quitar', 'remove'],
   cancel: ['cancelar', 'cancel'],
   close: ['cerrar', 'close'],
 };
 
 const es = {
   // Comandos y ayuda
-  start: 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /lote, /estado, /cancelar, /cerrar',
+  start: 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /lote, /quitar N, /estado, /cancelar, /cerrar',
   unknownCommand: 'Comando desconocido. Usa /start para ver la lista.',
   registered: 'Registrado: dueño {owner}, chat {chat}. Solo atiendo al dueño en este chat.',
   askSite: '¿De qué sitio es? Usa /nuevo <sitio>.',
@@ -55,6 +56,9 @@ const es = {
   batchListNoSite: 'Lote sin sitio: {n}',
   batchListEmpty: 'No hay elementos en el lote.',
   batchListBusy: 'Claude ya está trabajando con el lote. No hay elementos nuevos.',
+  itemRemoved: 'Quitado {n}: {item}',
+  removeUsage: 'Usa /quitar N con un número de /lote (1 a {max}).',
+  removeNothing: 'No hay elementos que quitar: Claude ya tiene lo que mandaste o el lote está vacío.',
   itemImage: '[captura]',
   itemImageNamed: '[captura {name}]',
   sendIssues: 'Mándame los issues y termina con /plan.',
@@ -196,7 +200,7 @@ const es = {
 };
 
 const en = {
-  start: "Forward me the QA messages: I detect the site from their URLs. Commands: /new <site>, /plan, /batch, /status, /cancel, /close",
+  start: "Forward me the QA messages: I detect the site from their URLs. Commands: /new <site>, /plan, /batch, /remove N, /status, /cancel, /close",
   unknownCommand: 'Unknown command. Use /start to see the list.',
   registered: 'Registered: owner {owner}, chat {chat}. I only answer the owner in this chat.',
   askSite: 'Which site is it? Use /new <site>.',
@@ -235,6 +239,9 @@ const en = {
   batchListNoSite: 'Batch without a site: {n}',
   batchListEmpty: 'The batch is empty.',
   batchListBusy: 'Claude is already working on the batch. There are no new items.',
+  itemRemoved: 'Removed {n}: {item}',
+  removeUsage: 'Use /remove N with a number from /batch (1 to {max}).',
+  removeNothing: 'Nothing to remove: Claude already has what you sent, or the batch is empty.',
   itemImage: '[screenshot]',
   itemImageNamed: '[screenshot {name}]',
   sendIssues: 'Send me the issues and finish with /plan.',

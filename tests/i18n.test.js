@@ -31,7 +31,7 @@ test('t sustituye marcadores y lanza con una clave desconocida', () => {
 
 test('el español conserva los textos de siempre', () => {
   const t = createT('es');
-  assert.equal(t('start'), 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /lote, /estado, /cancelar, /cerrar');
+  assert.equal(t('start'), 'Reenvíame los mensajes de la QA: detecto el sitio por sus URLs. Comandos: /nuevo <sitio>, /plan, /lote, /quitar N, /estado, /cancelar, /cerrar');
   assert.equal(t('planApproved'), 'Plan aprobado. Implementa lo aprobado y escribe el informe.');
 });
 
@@ -46,6 +46,7 @@ test('alias de comandos en español e inglés', () => {
     new: ['nuevo', 'new'],
     status: ['estado', 'status'],
     list: ['lote', 'batch'],
+    remove: ['quitar', 'remove'],
     cancel: ['cancelar', 'cancel'],
     close: ['cerrar', 'close'],
   });
