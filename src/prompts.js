@@ -27,7 +27,9 @@ Archivos: <rutas>
 En todo cambio visual incluye los valores medidos con getComputedStyle y getBoundingClientRect
 (escritorio y móvil) y el valor que propones.
 Si un issue no es de código, dilo y explica qué hay que revisar.
-El dueño aprueba con un botón; no llames a ExitPlanMode.`;
+El dueño aprueba con un botón; no llames a ExitPlanMode.
+Aunque el modo plan te pida crear un fichero de plan en ~/.claude/plans/, no lo hagas: el bot lo
+bloquea y el dueño solo lee tu respuesta. Escribe el plan entero en la respuesta.`;
 
 const IMPLEMENT_ES = ({ jobDir }) => `
 FASE: IMPLEMENTACIÓN. Aplica solo lo aprobado en el plan de esta conversación.
@@ -92,7 +94,9 @@ Files: <paths>
 For every visual change include the values measured with getComputedStyle and getBoundingClientRect
 (desktop and mobile) and the value you propose.
 If an issue is not a code issue, say so and explain what needs to be checked.
-The owner approves with a button; do not call ExitPlanMode.`;
+The owner approves with a button; do not call ExitPlanMode.
+Even if plan mode asks you to create a plan file in ~/.claude/plans/, do not: the bot blocks it
+and the owner only reads your reply. Write the whole plan in your reply.`;
 
 const IMPLEMENT_EN = ({ jobDir }) => `
 PHASE: IMPLEMENTATION. Apply only what was approved in the plan of this conversation.
