@@ -124,6 +124,7 @@ test('plan: el plan va en la respuesta, no en ~/.claude/plans, en ambos idiomas'
   for (const lang of ['es', 'en']) {
     const p = turnPrompt([], { ...ctx, phase: 'plan', lang });
     assert.match(p, /~\/\.claude\/plans/, lang);
+    assert.match(p, lang === 'es' ? /no lo hagas[\s\S]*plan entero en la respuesta/ : /do not[\s\S]*whole plan in your reply/, lang);
     assert.doesNotMatch(turnPrompt([], { ...ctx, phase: 'implement', lang }), /\.claude\/plans/, lang);
   }
 });
