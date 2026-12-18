@@ -572,8 +572,6 @@ bot.callbackQuery(/^approve(?::.*)?$/, async (ctx) => {
 });
 
 bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, (ctx) => handlePermissionClick(permPrompts, ctx, t));
-  return ctx.editMessageReplyMarkup().catch(() => {});
-});
 
 // --- Permisos ---------------------------------------------------------------
 
