@@ -184,3 +184,22 @@ test('un state.json sano no deja copia apartada', () => {
   assert.equal(st.recovered, null);
   assert.equal(st.nextBatch.length, 1);
 });
+
+test('el trabajo recuerda si el repo tenía cambios al abrirse aunque se siga adelante', () => {
+  const st = new Store(file());
+  st.open(base);
+  assert.equal(st.job.dirtyAtOpen, false);
+  st.setAwaitingDirty(true);
+  st.setAwaitingDirty(false);
+  assert.equal(st.job.dirtyAtOpen, true);
+});
+
+test('setCommitMessage guarda el mensaje de commit en state.json', () => {
+  const f = file();
+  const st = new Store(f);
+  st.open(base);
+  st.setCommitMessage('Fix header');
+  const again = new Store(f);
+  again.load();
+  assert.equal(again.job.commitMessage, 'Fix header');
+});

@@ -125,8 +125,9 @@ Trátalo como un acceso remoto a esa máquina:
   a mano antes de arrancarlo. Después ignora a cualquier otro usuario y cualquier otro chat.
 - **El token es la llave.** Quien tenga `TELEGRAM_TOKEN` puede suplantar al bot. Deja `.env`
   con permisos 600 y fuera del repo (ya está en `.gitignore`).
-- **No hay commits ni push.** Los cambios se quedan en el árbol de trabajo del sitio para que
-  los revises tú. La política de abajo deniega `git commit`, `push` y las órdenes destructivas.
+- **Claude no hace commits ni push.** Los cambios se quedan en el árbol de trabajo del sitio para
+  que los revises tú. La política de abajo deniega `git commit`, `push` y las órdenes destructivas.
+  El commit y el push los hace el bot, solo cuando pulsas sus botones tras el informe.
 - **Pensado para local.** Úsalo sobre copias de desarrollo, no sobre producción.
 
 ## Permisos

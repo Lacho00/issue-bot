@@ -162,7 +162,8 @@ El bot busca los sitios en `SITES_ROOT` (por defecto `/srv/http`). Cada sitio es
 
 Cada sitio debería ser un repositorio git o un árbol de trabajo. El bot mira `git status` al
 abrir un trabajo y avisa si hay cambios sin commitear. Claude deja sus cambios sin commitear. El
-bot deniega `git commit` y `git push`.
+bot deniega `git commit` y `git push` a Claude. El commit y el push los hace el propio bot, solo
+cuando pulsas sus botones tras el informe.
 
 Para elegir el sitio a partir de los mensajes de la QA, el bot saca los hosts de las URLs y los
 busca en dos sitios.
@@ -428,7 +429,15 @@ Bot:
 Una corrección abre una ronda nueva del mismo trabajo, con su propio plan y su propia
 aprobación. El informe nuevo sustituye al anterior en la carpeta del trabajo.
 
-Cuando estés conforme, haz tú el commit de los cambios y cierra el trabajo:
+Tras el informe, si el repo tiene cambios, el bot propone un commit: el mensaje que sugiere
+Claude en `informe.json` (campo `commit`; si falta, `QA <sitio> <fecha>`) y el `git status
+--short`. **Hacer commit** ejecuta `git add -A` y `git commit` en el repo del sitio, **Cambiar
+mensaje** toma como mensaje el siguiente texto que escribas y **Ahora no** lo deja para ti. Si el
+repo ya tenía cambios al abrir el trabajo, el aviso lo dice: entran en el mismo commit. Después
+del commit, si la rama tiene upstream, sale **Hacer push (rama → upstream)**; el push solo va a
+ese upstream.
+
+Cuando estés conforme, cierra el trabajo:
 
 ```
 Tú:

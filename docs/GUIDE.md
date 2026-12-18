@@ -161,7 +161,8 @@ The bot looks for sites in `SITES_ROOT` (default `/srv/http`). Each site is one 
 
 Each site should be a git repository or working tree. The bot checks `git status` when it opens
 a job and warns if there are uncommitted changes. Claude leaves its changes uncommitted. The bot
-denies `git commit` and `git push`.
+denies `git commit` and `git push` to Claude. The bot itself commits and pushes, only when you
+press its buttons after the report.
 
 To pick the site from the QA messages, the bot extracts host names from the URLs and looks them up
 in two places.
@@ -424,7 +425,15 @@ Bot:
 A correction starts a new round of the same job, with its own plan and its own approval. The new
 report replaces the earlier one in the job folder.
 
-When you are happy, commit the changes yourself and close the job:
+After the report, if the repo has changes, the bot proposes a commit: the message Claude
+suggests in `informe.json` (the `commit` field; `QA <site> <date>` if it is missing) and the `git
+status --short`. **Commit** runs `git add -A` and `git commit` in the site repo, **Change
+message** takes the next text you write as the message, and **Not now** leaves it to you. If the
+repo already had changes when the job opened, the prompt says so: they go into the same commit.
+After the commit, if the branch has an upstream, a **Push (branch → upstream)** button appears;
+the push only goes to that upstream.
+
+When you are happy, close the job:
 
 ```
 You:

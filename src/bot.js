@@ -22,6 +22,7 @@ import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
 import { extractHosts, matchSite, siteQuery } from './detect.js';
+import { commitAll, commitMessage, currentBranch, pushBranch, repoStatus, upstreamOf } from './commit.js';
 
 // Node prueba IPv6 e IPv4 a la vez y da 250 ms a cada intento. En esta máquina IPv6 no tiene
 // ruta y la conexión IPv4 con api.telegram.org tarda 300-450 ms: con el plazo por defecto casi
@@ -90,6 +91,8 @@ const batchHosts = () => [...new Set(store.nextBatch.flatMap((it) => it.hosts ??
 const unmaterialize = (it) => (it.type === 'image' && it.fileId ? { ...it, path: undefined } : it);
 let conflict = null; // { site, sid } mientras se decide «Cambiar a Y» / «Añadir a X»
 let lastPrompt = ''; // hosts de la última pregunta de sitio, para no repetirla en cada foto de un álbum
+let editingCommit = false; // tras «Cambiar mensaje», el siguiente texto es el mensaje de commit
+let gitRunning = false; // commit o push del bot en curso
 
 const phaseLabel = (phase) => t(`phase_${phase}`);
 
@@ -285,6 +288,7 @@ function closeJob() {
   batch.cancel();
   grants.clear();
   conflict = null;
+  editingCommit = false;
   store.close();
 }
 
@@ -408,6 +412,11 @@ async function handleContent(ctx) {
     const text = msg.text;
     if (!forwarded) {
       if (text.startsWith('/')) return ctx.reply(t('unknownCommand'));
+      if (editingCommit && store.job?.phase === 'reported' && !busy) {
+        editingCommit = false;
+        store.setCommitMessage(commitMessage({ commit: text }, { site: store.job.site, date: localDate() }));
+        return offerCommit();
+      }
       const batchOpen = store.job ? store.job.phase === 'collecting' : store.nextBatch.length > 0;
       if (batchOpen && isBatchClose(text)) return batch.flush();
     }
@@ -585,6 +594,7 @@ async function runTurn() {
     return say(t('sandboxDefined', { site: job.site }));
   }
   busy = true;
+  editingCommit = false;
   let restored = false;
   try {
     const phase = job.phase === 'implement' ? 'implement' : 'plan';
@@ -684,8 +694,8 @@ async function deliverReport(turnStart) {
 
   let htmlSource;
   let summary = '';
+  let report = null;
   if (isFresh(jsonPath)) {
-    let report;
     try {
       report = parseQaReport(readFileSync(jsonPath, 'utf8'), { lang: cfg.lang });
       htmlSource = renderQaReport(report, { site: job.site, date: localDate(), lang: cfg.lang });
@@ -711,8 +721,81 @@ async function deliverReport(turnStart) {
   store.finishImplement();
   if (summary) await say(summary);
   if (missing.length) await say(t('missingImages', { list: missing.join(', ') }));
+  store.setCommitMessage(commitMessage(report, { site: job.site, date: localDate() }));
+  if (await repoStatus(job.sitePath)) return offerCommit();
   return say(t('reviewDiff'));
 }
+
+// --- Commit y push ------------------------------------------------------------
+
+// commit:<sid8>:<ronda>:<acción>. Solo valen los botones de la última ronda del trabajo.
+const commitKey = (job) => `${job.sessionId.slice(0, 8)}:${job.round ?? 1}`;
+const commitValid = (key) => store.job?.phase === 'reported' && !busy && commitKey(store.job) === key;
+
+async function offerCommit() {
+  const job = store.job;
+  const status = await repoStatus(job.sitePath);
+  if (!status) return say(t('reviewDiff'));
+  const branch = (await upstreamOf(job.sitePath))?.branch ?? (await currentBranchOrDash(job.sitePath));
+  const key = commitKey(job);
+  const kb = new InlineKeyboard()
+    .text(t('btnCommit'), `commit:${key}:go`)
+    .text(t('btnCommitEdit'), `commit:${key}:edit`)
+    .row()
+    .text(t('btnCommitSkip'), `commit:${key}:skip`);
+  const warn = job.dirtyAtOpen ? t('commitDirtyWarn') : '';
+  return say(t('commitAsk', { site: job.site, branch, message: job.commitMessage, status: status.slice(0, 3000), warn }), { reply_markup: kb });
+}
+
+async function currentBranchOrDash(dir) {
+  try { return await currentBranch(dir); } catch { return '?'; }
+}
+
+bot.callbackQuery(/^commit:([0-9a-f]{8}:\d+):(go|edit|skip)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const [, key, action] = ctx.match;
+  await ctx.editMessageReplyMarkup().catch(() => {});
+  if (!commitValid(key) || gitRunning) return say(t('staleQuestion'));
+  if (action === 'skip') return say(t('commitSkipped'));
+  if (action === 'edit') {
+    editingCommit = true;
+    return say(t('commitEditAsk'));
+  }
+  const { sitePath } = store.job;
+  const message = store.job.commitMessage;
+  gitRunning = true;
+  let done;
+  try {
+    done = await commitAll(sitePath, message);
+  } catch (e) {
+    return say(t('commitFailed', { error: redact(e.message).slice(0, 3000) }));
+  } finally {
+    gitRunning = false;
+  }
+  await say(t('commitDone', { hash: done.hash, branch: done.branch, message }));
+  const up = await upstreamOf(sitePath);
+  if (!up) return say(t('pushNoUpstream', { branch: done.branch }));
+  const kb = new InlineKeyboard().text(t('btnPush', up), `push:${key}`);
+  return say(t('reviewDiff'), { reply_markup: kb });
+});
+
+bot.callbackQuery(/^push:([0-9a-f]{8}:\d+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageReplyMarkup().catch(() => {});
+  if (!commitValid(ctx.match[1]) || gitRunning) return say(t('staleQuestion'));
+  const { sitePath } = store.job;
+  gitRunning = true;
+  try {
+    const up = await upstreamOf(sitePath);
+    if (!up) return say(t('pushNoUpstream', { branch: await currentBranchOrDash(sitePath) }));
+    await pushBranch(sitePath);
+    return say(t('pushDone', up));
+  } catch (e) {
+    return say(t('pushFailed', { error: redact(e.message).slice(0, 3000) }));
+  } finally {
+    gitRunning = false;
+  }
+});
 
 // --- Despliegue -------------------------------------------------------------
 

@@ -51,7 +51,7 @@ export class Store {
 
   open({ site, sitePath, jobDir, sessionId }) {
     if (this.job) throw new StateError('job-open');
-    this.job = { site, sitePath, jobDir, sessionId, phase: 'collecting', round: 1, started: false, pending: [], imageCount: 0, contextTokens: 0, awaitingDirty: false, planTurns: 0 };
+    this.job = { site, sitePath, jobDir, sessionId, phase: 'collecting', round: 1, started: false, pending: [], imageCount: 0, contextTokens: 0, awaitingDirty: false, dirtyAtOpen: false, planTurns: 0 };
     this.save();
   }
 
@@ -91,6 +91,14 @@ export class Store {
   setAwaitingDirty(value) {
     this.#require();
     this.job.awaitingDirty = value === true;
+    // «Seguir» quita la espera, pero el commit del bot tiene que saber que esos cambios ya estaban.
+    if (value === true) this.job.dirtyAtOpen = true;
+    this.save();
+  }
+
+  setCommitMessage(message) {
+    this.#require();
+    this.job.commitMessage = message;
     this.save();
   }
 
