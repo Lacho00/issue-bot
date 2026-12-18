@@ -576,12 +576,6 @@ bot.callbackQuery(/^perm:(.+):(allow|deny|always)$/, async (ctx) => {
   permPrompts.answer(id, choice);
 });
 
-bot.callbackQuery(/^permg:(.+):(allow|deny|split)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
-  const [, gid, choice] = ctx.match;
-  permPrompts.answerGroup(gid, choice);
-});
-
 // --- Permisos ---------------------------------------------------------------
 
 async function onPermission({ tool_name, input }) {
@@ -596,7 +590,7 @@ async function onPermission({ tool_name, input }) {
   return permPrompts.ask({ request: describeRequest(tool_name, input), keys, label, context: { sessionId: store.job?.sessionId } });
 }
 
-// Peticiones que llegan juntas comparten mensaje («Permitir todo»); ver perm-prompts.js.
+// Un mensaje por petición, con sus botones; ver perm-prompts.js.
 const permPrompts = createPermissionPrompts({
   send: (text, markup) => say(text, markup ? { reply_markup: markup } : {}),
   // Sin botones se manda un teclado vacío explícito para que Telegram quite el anterior.
