@@ -292,7 +292,7 @@ async function openJob(name, reason = '', before = '') {
   lastPrompt = '';
   const saved = store.takeNextBatch();
   let dirty = '';
-  try { dirty = execFileSync('git', ['-C', site.path, 'status', '--short'], { encoding: 'utf8' }).trimEnd(); } catch { dirty = ''; }
+  try { dirty = execFileSync('git', ['-C', site.path, 'status', '--short'], { encoding: 'utf8' }).replace(/[\r\n]+$/, ''); } catch { dirty = ''; }
   // Con el repo sucio el lote no se cierra solo hasta que el dueño diga Seguir.
   if (dirty) store.setAwaitingDirty(true);
 
