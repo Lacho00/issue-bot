@@ -13,7 +13,7 @@ import { resolveSite } from './sites.js';
 import { makeJobDir, localDate } from './jobdir.js';
 import { Store, StateError } from './state.js';
 import { BROWSERS, buildSettings, decidePermission, describeRequest, grantKeys, siteDisablesHooks, siteWeakensSandbox } from './policy.js';
-import { systemPrompt, userMessage } from './prompts.js';
+import { systemPrompt, turnPrompt } from './prompts.js';
 import { buildArgs, startTurn, statusFromEvent } from './runner.js';
 import { startBridge } from './permission-bridge.js';
 import { inlineImages, unembeddedRefs, summaryFromMarkdown, renderReport, renderQaReport, parseQaReport, qaSummary } from './report.js';
@@ -647,7 +647,7 @@ async function runTurn() {
         sessionId: job.sessionId,
         resume: job.started,
         mode: phase === 'plan' ? 'plan' : 'manual',
-        systemPrompt: systemPrompt({ phase, lang: cfg.lang, site: job.site, sitePath: job.sitePath, jobDir: job.jobDir, browser: cfg.chromiumBin }),
+        systemPrompt: systemPrompt({ lang: cfg.lang, site: job.site, sitePath: job.sitePath, jobDir: job.jobDir, browser: cfg.chromiumBin }),
         settings: buildSettings({ phase, sitePath: job.sitePath, jobDir: job.jobDir, botEnvPath: cfg.envPath, botDir: ROOT, nodeBin: process.execPath }),
         mcpConfig: { mcpServers: { bot: { command: process.execPath, args: [path.join(ROOT, 'src', 'mcp-permission.js')], env: { BOT_SOCKET: cfg.socketPath } } } },
       });
@@ -656,7 +656,7 @@ async function runTurn() {
         bin: cfg.claudeBin,
         cwd: job.sitePath,
         args,
-        prompt: userMessage(items, { lang: cfg.lang }),
+        prompt: turnPrompt(items, { phase, lang: cfg.lang, jobDir: job.jobDir }),
         timeoutMs: cfg.turnTimeoutMs,
         env: { MCP_TOOL_TIMEOUT: String(cfg.permissionTimeoutMs + 60_000) },
         onEvent: (e) => {

@@ -130,12 +130,23 @@ Keep the JSON keys and the "status" values exactly as shown (they are parsed by 
 - Image paths are relative to the job folder (img/...). Plain text; \`code\` is allowed.
 End your reply with a summary of 3 to 6 lines.`;
 
-export function systemPrompt({ phase, lang = 'es', ...ctx }) {
+// Lo común a todo el trabajo. Va en --append-system-prompt, que Claude Code fija en el primer turno:
+// con --resume conserva el de entonces e ignora el nuevo. Por eso no lleva nada de la fase.
+export function systemPrompt({ lang = 'es', ...ctx }) {
+  return (lang === 'en' ? COMMON_EN : COMMON_ES)(ctx).trim();
+}
+
+function phaseInstructions({ phase, lang = 'es', ...ctx }) {
   const en = lang === 'en';
-  const common = en ? COMMON_EN : COMMON_ES;
-  const implement = en ? IMPLEMENT_EN : IMPLEMENT_ES;
-  const body = phase === 'implement' ? implement(ctx) : (en ? PLAN_EN : PLAN_ES);
-  return `${common(ctx)}\n${body}`.trim();
+  if (phase === 'implement') return (en ? IMPLEMENT_EN : IMPLEMENT_ES)(ctx).trim();
+  return (en ? PLAN_EN : PLAN_ES).trim();
+}
+
+// Mensaje de cada turno: las instrucciones de la fase y, después, lo que mandó el dueño.
+export function turnPrompt(items, { phase, lang = 'es', ...ctx }) {
+  const body = userMessage(items, { lang });
+  const head = phaseInstructions({ phase, lang, ...ctx });
+  return body ? `${head}\n\n${body}` : head;
 }
 
 export function userMessage(items, { lang = 'es' } = {}) {
