@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { commitAll, commitMessage, pushBranch, repoStatus, upstreamOf } from '../src/commit.js';
@@ -47,6 +47,16 @@ test('repoStatus devuelve null fuera de un repo git', async () => {
   assert.equal(await repoStatus(mkdtempSync(path.join(tmpdir(), 'nogit-'))), null);
 });
 
+test('repoStatus lanza si git status falla en un repo de verdad', { skip: process.getuid?.() === 0 }, async () => {
+  const dir = repo();
+  chmodSync(path.join(dir, '.git', 'index'), 0o000);
+  try {
+    await assert.rejects(repoStatus(dir), /index|Permission/i);
+  } finally {
+    chmodSync(path.join(dir, '.git', 'index'), 0o644);
+  }
+});
+
 test('commitAll añade todo y hace el commit con el mensaje dado', async () => {
   const dir = repo();
   writeFileSync(path.join(dir, 'a.txt'), 'cambio\n');
@@ -69,7 +79,7 @@ test('upstreamOf da null sin upstream y la rama remota con él', async () => {
   assert.equal(await upstreamOf(dir), null);
   git(dir, 'remote', 'add', 'origin', remote);
   git(dir, 'push', '-q', '-u', 'origin', 'main');
-  assert.deepEqual(await upstreamOf(dir), { branch: 'main', upstream: 'origin/main' });
+  assert.deepEqual(await upstreamOf(dir), { branch: 'main', upstream: 'origin/main', remote: 'origin', mergeRef: 'refs/heads/main' });
 });
 
 test('pushBranch sube el commit a su upstream', async () => {
@@ -89,5 +99,24 @@ test('pushBranch lanza con un error legible si el push falla', async () => {
   git(dir, 'remote', 'add', 'origin', path.join(tmpdir(), 'no-existe-remote-xyz'));
   git(dir, 'config', 'branch.main.remote', 'origin');
   git(dir, 'config', 'branch.main.merge', 'refs/heads/main');
-  await assert.rejects(pushBranch(dir), (e) => e.message.length > 0 && !/Command failed/.test(e.message));
+  await assert.rejects(pushBranch(dir), /does not appear|does not exist|not found|No such file/i);
+});
+
+test('pushBranch sube solo la rama actual a su upstream aunque la config de push diga otra cosa', async () => {
+  const remote = mkdtempSync(path.join(tmpdir(), 'remote-'));
+  git(remote, 'init', '-q', '--bare');
+  const dir = repo();
+  git(dir, 'remote', 'add', 'origin', remote);
+  git(dir, 'push', '-q', '-u', 'origin', 'main');
+  git(dir, 'branch', 'otra');
+  git(dir, 'config', 'remote.origin.push', 'refs/heads/*:refs/heads/*');
+  writeFileSync(path.join(dir, 'd.txt'), 'd\n');
+  await commitAll(dir, 'Add d');
+  await pushBranch(dir);
+  assert.equal(git(remote, 'branch', '--list', 'otra'), '');
+  assert.equal(git(remote, 'rev-parse', 'main'), git(dir, 'rev-parse', 'HEAD'));
+});
+
+test('pushBranch lanza sin upstream', async () => {
+  await assert.rejects(pushBranch(repo()), /upstream/i);
 });

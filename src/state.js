@@ -90,15 +90,30 @@ export class Store {
 
   setAwaitingDirty(value) {
     this.#require();
-    this.job.awaitingDirty = value === true;
     // «Seguir» quita la espera, pero el commit del bot tiene que saber que esos cambios ya estaban.
-    if (value === true) this.job.dirtyAtOpen = true;
+    // Un trabajo guardado por una versión anterior no tiene dirtyAtOpen: lo deduce de la espera.
+    if (value === true || this.job.awaitingDirty) this.job.dirtyAtOpen = true;
+    this.job.awaitingDirty = value === true;
     this.save();
   }
 
   setCommitMessage(message) {
     this.#require();
     this.job.commitMessage = message;
+    this.save();
+  }
+
+  // `git status --short` que vio el dueño en la oferta de commit: si cambia, la oferta no vale.
+  setCommitStatus(status) {
+    this.#require();
+    this.job.commitStatus = status;
+    this.save();
+  }
+
+  // Tras «Cambiar mensaje» el siguiente texto es el mensaje de commit, también tras un reinicio.
+  setEditingCommit(value) {
+    this.#require();
+    this.job.editingCommit = value === true;
     this.save();
   }
 

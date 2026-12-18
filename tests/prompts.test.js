@@ -91,5 +91,6 @@ test('implement: el informe propone un mensaje de commit en ambos idiomas', () =
   for (const lang of ['es', 'en']) {
     const p = systemPrompt({ ...ctx, phase: 'implement', lang });
     assert.match(p, /"commit": "/, lang);
+    assert.match(p, lang === 'es' ? /"commit": "[^"]*una línea[^"]*git log/ : /"commit": "[^"]*one line[^"]*git log/, lang);
   }
 });

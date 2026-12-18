@@ -203,3 +203,24 @@ test('setCommitMessage guarda el mensaje de commit en state.json', () => {
   again.load();
   assert.equal(again.job.commitMessage, 'Fix header');
 });
+
+test('un trabajo antiguo que esperaba con el repo sucio queda marcado al seguir', () => {
+  const f = file();
+  writeFileSync(f, JSON.stringify({ job: { ...base, phase: 'collecting', round: 1, started: false, pending: [], imageCount: 0, contextTokens: 0, awaitingDirty: true, planTurns: 0 }, nextBatch: [] }));
+  const st = new Store(f);
+  st.load();
+  st.setAwaitingDirty(false);
+  assert.equal(st.job.dirtyAtOpen, true);
+});
+
+test('setCommitStatus y setEditingCommit se guardan en state.json', () => {
+  const f = file();
+  const st = new Store(f);
+  st.open(base);
+  st.setCommitStatus(' M a.txt');
+  st.setEditingCommit(true);
+  const again = new Store(f);
+  again.load();
+  assert.equal(again.job.commitStatus, ' M a.txt');
+  assert.equal(again.job.editingCommit, true);
+});

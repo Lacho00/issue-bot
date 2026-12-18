@@ -26,12 +26,14 @@ export function commitMessage(report, { site, date }) {
   return line.length > MAX_MESSAGE ? `${line.slice(0, MAX_MESSAGE - 1)}…` : line;
 }
 
-// `git status --short` del repo; null si la carpeta no es un repo git.
+// `git status --short` del repo; null si la carpeta no es un repo git. Cualquier otro fallo
+// (permisos, repo roto) lanza: callarlo haría creer que no hay cambios.
 export async function repoStatus(dir) {
   try {
     return await git(dir, ['status', '--short']);
-  } catch {
-    return null;
+  } catch (e) {
+    if (/not a git repository/i.test(e.message)) return null;
+    throw e;
   }
 }
 
@@ -46,18 +48,21 @@ export async function commitAll(dir, message) {
   return { hash: await git(dir, ['rev-parse', '--short', 'HEAD']), branch: await currentBranch(dir) };
 }
 
-// Rama actual y su upstream, o null si la rama no tiene upstream.
+// Rama actual y su upstream (remoto y ref de la rama remota), o null si no tiene upstream.
+// Se lee de branch.<rama>.remote/merge: vale aunque la rama remota aún no esté descargada.
 export async function upstreamOf(dir) {
-  let upstream;
-  try {
-    upstream = await git(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-  } catch {
-    return null;
-  }
-  return { branch: await currentBranch(dir), upstream };
+  const branch = await currentBranch(dir);
+  const read = (key) => git(dir, ['config', '--get', key]).catch(() => '');
+  const remote = await read(`branch.${branch}.remote`);
+  const mergeRef = await read(`branch.${branch}.merge`);
+  if (!remote || !mergeRef || branch === 'HEAD') return null;
+  return { branch, upstream: `${remote}/${mergeRef.replace(/^refs\/heads\//, '')}`, remote, mergeRef };
 }
 
-// Solo al upstream configurado de la rama: nunca elige remoto ni rama por su cuenta.
+// Solo HEAD al upstream de la rama, con refspec explícito: un `git push` a secas seguiría
+// push.default o remote.*.push y podría publicar otras ramas.
 export async function pushBranch(dir) {
-  return git(dir, ['push'], 120_000);
+  const up = await upstreamOf(dir);
+  if (!up) throw new Error(`La rama no tiene upstream`);
+  return git(dir, ['push', '--', up.remote, `HEAD:${up.mergeRef}`], 120_000);
 }

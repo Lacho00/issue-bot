@@ -42,7 +42,7 @@ Al terminar escribe ${jobDir}/informe.json (UTF-8, en español). El bot lo convi
 {
   "context": "Dónde y cómo se probó, rama y estado de git.",
   "branch": "<rama activa>",
-  "commit": "Mensaje de commit propuesto, una línea, con el estilo y el idioma de git log del repo.",
+  "commit": "Mensaje de commit propuesto: una línea, con el estilo y el idioma de git log del repo.",
   "issues": [
     {
       "title": "Título corto",

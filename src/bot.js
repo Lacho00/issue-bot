@@ -91,8 +91,8 @@ const batchHosts = () => [...new Set(store.nextBatch.flatMap((it) => it.hosts ??
 const unmaterialize = (it) => (it.type === 'image' && it.fileId ? { ...it, path: undefined } : it);
 let conflict = null; // { site, sid } mientras se decide «Cambiar a Y» / «Añadir a X»
 let lastPrompt = ''; // hosts de la última pregunta de sitio, para no repetirla en cada foto de un álbum
-let editingCommit = false; // tras «Cambiar mensaje», el siguiente texto es el mensaje de commit
-let gitRunning = false; // commit o push del bot en curso
+let gitRunning = false; // commit o push del bot en curso: no se abren turnos ni se cierra el trabajo
+let offerAfterTurn = false; // el informe pide oferta de commit en cuanto el turno suelte busy
 
 const phaseLabel = (phase) => t(`phase_${phase}`);
 
@@ -193,7 +193,7 @@ bot.command(COMMANDS.close, async (ctx) => {
     batch.cancel();
     return ctx.reply(t('dropped', { n: dropped }));
   }
-  if (busy) return ctx.reply(t('claudeBusyClose'));
+  if (busy || gitRunning) return ctx.reply(t('claudeBusyClose'));
   const site = store.job.site;
   closeJob();
   await ctx.reply(t('jobClosed', { site }));
@@ -288,7 +288,6 @@ function closeJob() {
   batch.cancel();
   grants.clear();
   conflict = null;
-  editingCommit = false;
   store.close();
 }
 
@@ -360,7 +359,7 @@ async function receive(ctx, items, { forwarded, hosts = [] }) {
 
 // Lote guardado sin turno en curso: tras el informe cierra el trabajo y empieza otro.
 async function processNextBatch() {
-  if (busy || !store.nextBatch.length) return;
+  if (busy || gitRunning || !store.nextBatch.length) return;
   let before = '';
   if (store.job) {
     if (store.job.phase !== 'reported') return;
@@ -412,8 +411,8 @@ async function handleContent(ctx) {
     const text = msg.text;
     if (!forwarded) {
       if (text.startsWith('/')) return ctx.reply(t('unknownCommand'));
-      if (editingCommit && store.job?.phase === 'reported' && !busy) {
-        editingCommit = false;
+      if (store.job?.editingCommit && store.job.phase === 'reported' && !busy && !gitRunning) {
+        store.setEditingCommit(false);
         store.setCommitMessage(commitMessage({ commit: text }, { site: store.job.site, date: localDate() }));
         return offerCommit();
       }
@@ -503,6 +502,7 @@ bot.callbackQuery(/^switch:(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   await ctx.editMessageReplyMarkup().catch(() => {});
   if (!conflictIs(ctx.match[1])) return say(t('staleQuestion'));
+  if (busy || gitRunning) return say(t('claudeBusyClose'));
   const { site } = conflict;
   const from = store.job.site;
   closeJob();
@@ -582,7 +582,7 @@ async function onPermission({ tool_name, input }) {
 
 async function runTurn() {
   const job = store.job;
-  // Un commit o push del bot en curso: el turno espera a que termine (resumeAfterGit).
+  // Un commit o push del bot en curso: el turno espera a que termine (afterGit).
   if (!job || busy || gitRunning) return;
   // Con un despliegue pendiente no se abre otro turno: lo pendiente queda en state.json.
   if (draining) return setImmediate(exitIfIdle);
@@ -595,7 +595,7 @@ async function runTurn() {
     return say(t('sandboxDefined', { site: job.site }));
   }
   busy = true;
-  editingCommit = false;
+  if (job.editingCommit) store.setEditingCommit(false);
   let restored = false;
   try {
     const phase = job.phase === 'implement' ? 'implement' : 'plan';
@@ -679,6 +679,11 @@ async function runTurn() {
   if (draining) return setImmediate(exitIfIdle);
   // Los elementos devueltos esperan a «sigue»: reintentar aquí sería un bucle si claude no arranca.
   if (restored) return;
+  // La oferta de commit sale con busy ya libre: un clic rápido no da con el turno todavía abierto.
+  if (offerAfterTurn) {
+    offerAfterTurn = false;
+    if (store.job?.phase === 'reported' && !store.job.pending.length) await offerCommit().catch((e) => console.error('Error ofreciendo el commit:', redact(e?.stack ?? e)));
+  }
   if (store.job?.pending.length && store.job.phase !== 'collecting') {
     if (store.job.phase === 'reported') store.startPlan();
     return runTurn();
@@ -723,21 +728,40 @@ async function deliverReport(turnStart) {
   if (summary) await say(summary);
   if (missing.length) await say(t('missingImages', { list: missing.join(', ') }));
   store.setCommitMessage(commitMessage(report, { site: job.site, date: localDate() }));
-  if (await repoStatus(job.sitePath)) return offerCommit();
-  return say(t('reviewDiff'));
+  // Marca de oferta pendiente: si un despliegue corta antes de enviarla, sale tras el reinicio.
+  store.setCommitStatus(PENDING_OFFER);
+  offerAfterTurn = true;
 }
 
 // --- Commit y push ------------------------------------------------------------
 
-// commit:<sid8>:<ronda>:<acción>. Solo valen los botones de la última ronda del trabajo.
-const commitKey = (job) => `${job.sessionId.slice(0, 8)}:${job.round ?? 1}`;
-const commitValid = (key) => store.job?.phase === 'reported' && !busy && commitKey(store.job) === key;
+// commit:<sessionId>:<ronda>:<acción>. Solo valen los botones de la última ronda del trabajo.
+const commitKey = (job) => `${job.sessionId}:${job.round ?? 1}`;
+const commitValid = (key) => store.job?.phase === 'reported' && commitKey(store.job) === key;
+// El push de un commit ya hecho vale mientras siga el mismo trabajo, aunque empiece otra ronda.
+const pushValid = (sid) => store.job?.sessionId === sid;
+const MAX_STATUS = 12_000;
+const PENDING_OFFER = '(pendiente)';
 
 async function offerCommit() {
   const job = store.job;
-  const status = await repoStatus(job.sitePath);
-  if (!status) return say(t('reviewDiff'));
-  const branch = (await upstreamOf(job.sitePath))?.branch ?? (await currentBranchOrDash(job.sitePath));
+  let status;
+  try {
+    status = await repoStatus(job.sitePath);
+  } catch (e) {
+    return say(t('commitStatusFailed', { site: job.site, error: redact(e.message).slice(0, 3000) }));
+  }
+  if (!status) {
+    store.setCommitStatus(null);
+    return say(t('reviewDiff'));
+  }
+  // Toda ruta que entra en el commit tiene que verse: si no cabe, no hay botón.
+  if (status.length > MAX_STATUS) {
+    store.setCommitStatus(null);
+    return say(t('commitTooBig', { n: status.split('\n').length }));
+  }
+  store.setCommitStatus(status);
+  const branch = await currentBranchOrDash(job.sitePath);
   const key = commitKey(job);
   const kb = new InlineKeyboard()
     .text(t('btnCommit'), `commit:${key}:go`)
@@ -745,74 +769,96 @@ async function offerCommit() {
     .row()
     .text(t('btnCommitSkip'), `commit:${key}:skip`);
   const warn = job.dirtyAtOpen ? t('commitDirtyWarn') : '';
-  return say(t('commitAsk', { site: job.site, branch, message: job.commitMessage, status: status.slice(0, 3000), warn }), { reply_markup: kb });
+  return say(t('commitAsk', { site: job.site, branch, message: job.commitMessage, status, warn }), { reply_markup: kb });
 }
 
 async function currentBranchOrDash(dir) {
   try { return await currentBranch(dir); } catch { return '?'; }
 }
 
-bot.callbackQuery(/^commit:([0-9a-f]{8}:\d+):(go|edit|skip)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
+const pushKeyboard = (sid, up) => new InlineKeyboard().text(t('btnPush', up), `push:${sid}`);
+
+bot.callbackQuery(/^commit:([0-9a-f-]{36}:\d+):(go|edit|skip)$/, async (ctx) => {
   const [, key, action] = ctx.match;
+  // Con un turno o git en marcha el botón se queda: vale en cuanto terminen.
+  if (commitValid(key) && (busy || gitRunning)) return ctx.answerCallbackQuery({ text: t('commitWait') });
+  await ctx.answerCallbackQuery();
   await ctx.editMessageReplyMarkup().catch(() => {});
-  if (!commitValid(key) || gitRunning) return say(t('staleQuestion'));
-  if (action === 'skip') return say(t('commitSkipped'));
+  if (!commitValid(key)) return say(t('staleQuestion'));
+  if (action === 'skip') {
+    store.setCommitStatus(null);
+    return say(t('commitSkipped'));
+  }
   if (action === 'edit') {
-    editingCommit = true;
+    store.setEditingCommit(true);
     return say(t('commitEditAsk'));
   }
-  const { sitePath } = store.job;
+  const { sitePath, sessionId } = store.job;
   const message = store.job.commitMessage;
   gitRunning = true;
   let done;
+  let error;
   try {
-    done = await commitAll(sitePath, message);
+    // Solo lo que el dueño vio: si el árbol cambió desde la oferta, se vuelve a ofrecer.
+    if ((await repoStatus(sitePath)) !== store.job.commitStatus) error = 'changed';
+    else done = await commitAll(sitePath, message);
   } catch (e) {
-    await say(t('commitFailed', { error: redact(e.message).slice(0, 3000) }));
-    // Los botones vuelven para reintentar tras arreglar el hook, el lock o la identidad de git.
-    if (commitValid(key)) return offerCommit();
-    return;
-  } finally {
-    gitRunning = false;
-    resumeAfterGit();
+    error = e;
   }
+  gitRunning = false;
+  if (error === 'changed') await say(t('commitStatusChanged'));
+  else if (error) await say(t('commitFailed', { error: redact(error.message).slice(0, 3000) }));
+  if (error) {
+    // Los botones vuelven para reintentar tras arreglar el hook, el lock o la identidad de git.
+    if (commitValid(key)) await offerCommit();
+    return afterGit();
+  }
+  store.setCommitStatus(null);
   await say(t('commitDone', { hash: done.hash, branch: done.branch, message }));
-  const up = await upstreamOf(sitePath);
-  if (!up) return say(t('pushNoUpstream', { branch: done.branch }));
-  const kb = new InlineKeyboard().text(t('btnPush', up), `push:${key}`);
-  return say(t('reviewDiff'), { reply_markup: kb });
+  const up = await upstreamOf(sitePath).catch(() => null);
+  if (!up) await say(t('pushNoUpstream', { branch: done.branch }));
+  else await say(t('reviewDiff'), { reply_markup: pushKeyboard(sessionId, up) });
+  return afterGit();
 });
 
-bot.callbackQuery(/^push:([0-9a-f]{8}:\d+)$/, async (ctx) => {
+bot.callbackQuery(/^push:([0-9a-f-]{36})$/, async (ctx) => {
+  const sid = ctx.match[1];
+  if (pushValid(sid) && (busy || gitRunning)) return ctx.answerCallbackQuery({ text: t('commitWait') });
   await ctx.answerCallbackQuery();
   await ctx.editMessageReplyMarkup().catch(() => {});
-  if (!commitValid(ctx.match[1]) || gitRunning) return say(t('staleQuestion'));
-  const key = ctx.match[1];
+  if (!pushValid(sid)) return say(t('staleQuestion'));
   const { sitePath } = store.job;
   gitRunning = true;
-  let up;
+  let up = null;
+  let error;
   try {
     up = await upstreamOf(sitePath);
-    if (!up) return say(t('pushNoUpstream', { branch: await currentBranchOrDash(sitePath) }));
-    await pushBranch(sitePath);
-    return say(t('pushDone', up));
+    if (up) await pushBranch(sitePath);
   } catch (e) {
-    // El botón vuelve para reintentar (red caída, push rechazado).
-    const retry = up && commitValid(key) ? { reply_markup: new InlineKeyboard().text(t('btnPush', up), `push:${key}`) } : {};
-    return say(t('pushFailed', { error: redact(e.message).slice(0, 3000) }), retry);
-  } finally {
-    gitRunning = false;
-    resumeAfterGit();
+    error = e;
   }
+  gitRunning = false;
+  if (!error && !up) await say(t('pushNoUpstream', { branch: await currentBranchOrDash(sitePath) }));
+  else if (!error) await say(t('pushDone', up));
+  else {
+    // El botón vuelve para reintentar (red caída, push rechazado).
+    const retry = up && pushValid(sid) ? { reply_markup: pushKeyboard(sid, up) } : {};
+    await say(t('pushFailed', { error: redact(error.message).slice(0, 3000) }), retry);
+  }
+  return afterGit();
 });
 
-// Lo que llegó durante el commit o el push esperaba en la cola: ahora arranca su turno.
-function resumeAfterGit() {
+// Lo que llegó durante el commit o el push esperaba: ahora arranca su turno o su lote. Va al
+// final del manejador, con los botones ya enviados, para no cambiar la ronda antes.
+function afterGit() {
+  if (draining) return setImmediate(exitIfIdle);
   const job = store.job;
-  if (busy || !job?.pending.length || job.phase === 'collecting') return;
-  if (job.phase === 'reported') store.startPlan();
-  setImmediate(runTurn);
+  if (busy || gitRunning) return;
+  if (job?.pending.length && job.phase !== 'collecting') {
+    if (job.phase === 'reported') store.startPlan();
+    return setImmediate(runTurn);
+  }
+  return processNextBatch();
 }
 
 // --- Despliegue -------------------------------------------------------------
@@ -829,11 +875,11 @@ let runner = null;
 let stopping = null;
 
 async function exitIfIdle() {
-  if (!draining || busy || inflight > 0) return;
+  if (!draining || busy || gitRunning || inflight > 0) return;
   // runner.stop() devuelve la tarea solo la primera vez; las siguientes llamadas la reutilizan.
   stopping ??= Promise.resolve(runner?.stop()).catch(() => {});
   await stopping;
-  if (busy || inflight > 0) return;
+  if (busy || gitRunning || inflight > 0) return;
   console.log('Despliegue: salgo para cargar el código nuevo');
   process.exit(0);
 }
@@ -873,6 +919,12 @@ if (cfg.ownerId && store.job) {
   const { site, phase } = store.job;
   const hint = restartHint(phase);
   notices.push({ label: 'Aviso de trabajo abierto', send: () => say(t('restarted', { site, phase: phaseLabel(phase), hint })) });
+  // Una oferta de commit sin contestar (o «Cambiar mensaje» a medias) vuelve tras el reinicio.
+  if (phase === 'reported' && store.job.editingCommit) {
+    notices.push({ label: 'Petición de mensaje de commit', send: () => say(t('commitEditAsk')) });
+  } else if (phase === 'reported' && store.job.commitStatus) {
+    notices.push({ label: 'Oferta de commit', send: () => offerCommit() });
+  }
 }
 void sendNotices(notices);
 // El lote guardado no se anuncia al arrancar ni rearma el temporizador: sin trabajo abierto,
