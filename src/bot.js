@@ -175,25 +175,39 @@ bot.command(COMMANDS.status, (ctx) => {
   return ctx.reply(t('statusJob', { site: j.site, phase: phaseLabel(j.phase), working: busy ? t('working') : '', round: j.round ?? 1, pending: j.pending.length, next, tokens: j.contextTokens, dir: j.jobDir }));
 });
 
-bot.command(COMMANDS.list, () => say(batchListText(store.job, store.nextBatch, t, { busy })));
+// Elementos tal como los numeró el último /lote: /quitar N se refiere a esa lista, aunque el lote
+// haya cambiado después. Un hueco (null) es uno ya quitado. Vive en memoria: tras un reinicio,
+// N se cuenta sobre el lote de ese momento.
+let listed = null;
+
+bot.command(COMMANDS.list, () => {
+  listed = store.listItems();
+  return say(batchListText(store.job, store.nextBatch, t, { busy }));
+});
 
 // /quitar N: saca del lote un elemento que no debía estar (un saludo guardado como issue). Solo
 // lo que Claude aún no ha recibido: lo pendiente del trabajo y el lote guardado.
 bot.command(COMMANDS.remove, (ctx) => {
-  const max = (store.job?.pending.length ?? 0) + store.nextBatch.length;
-  if (!max) return ctx.reply(t('removeNothing'));
+  const current = store.listItems();
+  if (!current.length) return ctx.reply(t('removeNothing'));
+  const shown = listed ?? current;
   const arg = ctx.match?.trim() ?? '';
-  const item = /^\d+$/.test(arg) ? store.removeItem(Number(arg)) : null;
-  if (!item) return ctx.reply(t('removeUsage', { max }));
+  const n = /^\d+$/.test(arg) ? Number(arg) : 0;
+  if (n < 1 || n > shown.length) return ctx.reply(t('removeUsage', { max: shown.length }));
+  const item = shown[n - 1];
+  // Con busy, runTurn está a punto de tomar (o ya tomó) lo pendiente: quitarlo ahora podría
+  // lanzar a Claude con un lote vacío.
+  if (busy && store.job?.pending.includes(item)) return ctx.reply(t('removeBusy'));
+  if (!store.removeItem(item)) return ctx.reply(t('removeGone', { n }));
+  // La lista mostrada conserva la numeración: un /quitar repetido da «ya no está», no otro elemento.
+  listed = shown.map((it) => (it === item ? null : it));
   // Con el lote vacío, el temporizador del lote solo diría «no hay issues».
   const empty = store.job ? store.job.phase === 'collecting' && !store.job.pending.length : !store.nextBatch.length;
   if (empty) {
     batch.cancel();
     ack.cancel();
   }
-  // La pregunta «Cambiar a Y / Añadir a X» era por lo que había en el lote guardado: sin nada, sobra.
-  if (conflict && !store.nextBatch.length) conflict = null;
-  return say(`${t('itemRemoved', { n: arg, item: batchItemLine(item, t) })}\n\n${batchListText(store.job, store.nextBatch, t, { busy })}`);
+  return say(t('itemRemoved', { n, item: batchItemLine(item, t) }));
 });
 
 bot.command(COMMANDS.cancel, (ctx) => {
@@ -503,6 +517,8 @@ bot.callbackQuery(/^site:(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   await ctx.editMessageReplyMarkup().catch(() => {});
   if (store.job) return say(t('jobAlreadyOpenShort', { site: store.job.site }));
+  // La pregunta era por el lote guardado: si /quitar lo vació, no hay nada para lo que abrir.
+  if (!store.nextBatch.length) return say(t('staleQuestion'));
   return openJob(ctx.match[1]);
 });
 

@@ -452,8 +452,8 @@ Useful at any time:
 
 - `/batch` lists the items in the batch: the texts and the name of each screenshot.
 - `/remove N` removes item N from that list (for example a greeting that is not an issue). It
-  only works for what Claude has not received yet. Numbering runs on from the job's batch to the
-  next batch.
+  only works for what Claude has not received yet. N is the number in the last `/batch`, which runs
+  on from the job's batch to the next batch; the others keep their numbers until the next `/batch`.
 - `/status` shows the site, phase, round, pending items and the job folder.
 - `/cancel` stops the running Claude turn. Write `continue`, to resume it.
 - Forwarding messages from another site while a batch is open asks whether to switch to that site

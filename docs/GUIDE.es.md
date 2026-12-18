@@ -456,8 +456,8 @@ Bot:
 
 - `/lote` lista los elementos del lote: los textos y el nombre de cada captura.
 - `/quitar N` quita el elemento N de esa lista (por ejemplo un saludo que no es un issue). Solo
-  vale para lo que Claude aún no ha recibido. La numeración sigue del lote del trabajo al lote
-  siguiente.
+  vale para lo que Claude aún no ha recibido. N es el número del último `/lote`, que sigue del
+  lote del trabajo al lote siguiente; los demás conservan su número hasta el próximo `/lote`.
 - `/estado` muestra el sitio, la fase, la ronda, los elementos pendientes y la carpeta del
   trabajo.
 - `/cancelar` corta el turno de Claude en curso. Escribe `sigue`, para
