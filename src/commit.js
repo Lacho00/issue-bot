@@ -8,10 +8,12 @@ const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASK
 const MAX_MESSAGE = 200;
 
 // Asíncrono: un push lento no debe parar el sondeo de Telegram ni el puente de permisos.
-async function git(dir, args, timeout = 60_000) {
+// keepIndent: solo quita los saltos de línea del final (en `status --short` el espacio inicial es
+// una columna: « M» no es «M »).
+async function git(dir, args, { timeout = 60_000, keepIndent = false } = {}) {
   try {
     const { stdout } = await run('git', ['-C', dir, ...args], { encoding: 'utf8', env: ENV, timeout });
-    return stdout.trim();
+    return keepIndent ? stdout.replace(/[\r\n]+$/, '') : stdout.trim();
   } catch (e) {
     // El mensaje de execFile repite el comando; al dueño le sirve lo que dijo git.
     const said = `${e.stderr ?? ''}\n${e.stdout ?? ''}`.trim();
@@ -30,7 +32,7 @@ export function commitMessage(report, { site, date }) {
 // (permisos, repo roto) lanza: callarlo haría creer que no hay cambios.
 export async function repoStatus(dir) {
   try {
-    return await git(dir, ['status', '--short']);
+    return await git(dir, ['status', '--short'], { keepIndent: true });
   } catch (e) {
     if (/not a git repository/i.test(e.message)) return null;
     throw e;
@@ -64,5 +66,5 @@ export async function upstreamOf(dir) {
 export async function pushBranch(dir) {
   const up = await upstreamOf(dir);
   if (!up) throw new Error(`La rama no tiene upstream`);
-  return git(dir, ['push', '--', up.remote, `HEAD:${up.mergeRef}`], 120_000);
+  return git(dir, ['push', '--', up.remote, `HEAD:${up.mergeRef}`], { timeout: 120_000 });
 }
