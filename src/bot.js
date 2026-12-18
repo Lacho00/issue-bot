@@ -17,7 +17,7 @@ import { systemPrompt, userMessage } from './prompts.js';
 import { buildArgs, startTurn, statusFromEvent } from './runner.js';
 import { startBridge } from './permission-bridge.js';
 import { inlineImages, unembeddedRefs, summaryFromMarkdown, renderReport, renderQaReport, parseQaReport, qaSummary } from './report.js';
-import { batchItemLine, batchListText, createBatchTimer, isBatchClose } from './batch.js';
+import { batchItemLine, batchListText, removeList, createBatchTimer, isBatchClose } from './batch.js';
 import { COMMANDS, LANGS, createT } from './i18n.js';
 import { buildSiteIndex } from './site-index.js';
 import { initWithRetry, isFatalTelegramError, sendNotices } from './startup.js';
@@ -177,8 +177,8 @@ bot.command(COMMANDS.status, (ctx) => {
 });
 
 // Elementos tal como los numeró el último /lote: /quitar N se refiere a esa lista, aunque el lote
-// haya cambiado después. Un hueco (null) es uno ya quitado. Vive en memoria: tras un reinicio,
-// N se cuenta sobre el lote de ese momento.
+// haya cambiado después, mientras le quede algún elemento vivo (ver removeList). Un hueco (null)
+// es uno ya quitado. Vive en memoria: tras un reinicio, N se cuenta sobre el lote de ese momento.
 let listed = null;
 
 bot.command(COMMANDS.list, () => {
@@ -191,7 +191,8 @@ bot.command(COMMANDS.list, () => {
 bot.command(COMMANDS.remove, (ctx) => {
   const current = store.listItems();
   if (!current.length) return ctx.reply(t('removeNothing'));
-  const shown = listed ?? current;
+  const shown = removeList(listed, current);
+  if (shown === current) listed = null;
   const arg = ctx.match?.trim() ?? '';
   const n = /^\d+$/.test(arg) ? Number(arg) : 0;
   if (n < 1 || n > shown.length) return ctx.reply(t('removeUsage', { max: shown.length }));

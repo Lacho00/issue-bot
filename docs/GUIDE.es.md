@@ -453,6 +453,8 @@ Bot:
 - `/quitar N` quita el elemento N de esa lista (por ejemplo un saludo que no es un issue). Solo
   vale para lo que Claude aún no ha recibido. N es el número del último `/lote`, que sigue del
   lote del trabajo al lote siguiente; los demás conservan su número hasta el próximo `/lote`.
+  Cuando ya no queda en el lote ningún elemento de esa lista, N se cuenta sobre el lote actual,
+  en el orden en que lo mostraría `/lote`. La respuesta dice siempre qué elemento quitó.
 - `/estado` muestra el sitio, la fase, la ronda, los elementos pendientes y la carpeta del
   trabajo.
 - `/cancelar` corta el turno de Claude en curso. Escribe `sigue`, para
